@@ -965,12 +965,13 @@ export async function getOrCreateCompetitionAccount(userId: string, userRole: 'u
   const accountRef = adminDb.collection('competition_accounts').doc(userId);
   const snap = await accountRef.get();
 
-  // 若已是創點子平台認證專家，自動享有競賽專家身分與 3,000,000 點投資額度；管理員享有 10,000,000 點
+  // 若已是創點子平台認證專家，自動享有競賽專家身分與 3,000,000 點投資額度；管理員享有 20,000,000 點
+  // （2026.11.29 管理員加發 10,000,000：既有管理員錢包會依差額補入可用餘額，已花用的不受影響）
   const isExpert = userRole === 'solver' || (await isVerifiedExpert(userId));
   const effectiveRole: 'user' | 'solver' | 'admin' = userRole === 'admin' ? 'admin' : isExpert ? 'solver' : userRole;
 
   const targetInitialPoints = effectiveRole === 'admin'
-    ? 10_000_000
+    ? 20_000_000
     : isExpert
       ? COMPETITION_POINTS_CONFIG.INITIAL_EXPERT_POINTS // 3,000,000
       : COMPETITION_POINTS_CONFIG.INITIAL_USER_POINTS; // 100,000
@@ -983,7 +984,8 @@ export async function getOrCreateCompetitionAccount(userId: string, userRole: 'u
         ...existing,
         role: effectiveRole,
         initialPoints: targetInitialPoints,
-        availablePoints: Math.max(existing.availablePoints || 0, targetInitialPoints - (existing.spentPoints || 0)),
+        // 依額度差額直接加進可用餘額（例：管理員 1,000 萬 → 2,000 萬，可用餘額 +1,000 萬）
+        availablePoints: (existing.availablePoints || 0) + diff,
         updatedAt: new Date().toISOString(),
       };
       await accountRef.set(upgraded, { merge: true });
@@ -993,7 +995,7 @@ export async function getOrCreateCompetitionAccount(userId: string, userRole: 'u
   }
 
   // 判斷專家、管理員或一般用戶初始點數
-  // 管理員 10,000,000 點，專家 3,000,000 點，一般用戶/提案者 100,000 點
+  // 管理員 20,000,000 點，專家 3,000,000 點，一般用戶/提案者 100,000 點
   const initialPoints = targetInitialPoints;
 
   // 生成唯一推薦碼 (9碼亂數)

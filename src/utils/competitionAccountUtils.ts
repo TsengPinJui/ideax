@@ -3,7 +3,7 @@ import { CompetitionAccount } from '../types/competition';
 
 /**
  * 依據登入身分計算創星幣初始額度與身分角色：
- * - 平台管理員 (admin): 10,000,000 創星幣 (1,000萬)
+ * - 平台管理員 (admin): 20,000,000 創星幣 (2,000萬)
  * - 產學研專家 / 評審委員 (expert / solver / judge): 3,000,000 創星幣 (300萬)
  * - 校園推廣大使 (ambassador): 100,000 創星幣 (10萬 + 推廣獎勵)
  * - 一般會員 / 參賽者 (user / participant): 100,000 創星幣 (10萬)
@@ -18,9 +18,9 @@ export function getIdentityCompetitionPoints(user: User | null | undefined): {
     return { role: 'user', initialPoints: 0, roleLabel: '訪客' };
   }
 
-  // 1. 平台管理員 -> 10,000,000 創星幣 (1,000萬)
+  // 1. 平台管理員 -> 20,000,000 創星幣 (2,000萬)
   if (user.role === 'admin' || user.accountType === 'admin') {
-    return { role: 'admin', initialPoints: 10_000_000, roleLabel: '平台管理員' };
+    return { role: 'admin', initialPoints: 20_000_000, roleLabel: '平台管理員' };
   }
 
   // 2. 產學研認證專家 / 評審委員 -> 3,000,000 創星幣 (300萬)
