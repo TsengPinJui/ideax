@@ -306,7 +306,9 @@ router.get('/account', async (req: Request, res: Response) => {
       userData?.role === 'expert' ||
       userData?.expertCertStatus === 'verified'
     );
-    const role = userData?.role === 'admin' ? 'admin' : isCertExpert ? 'solver' : 'user';
+    // 管理員以伺服器驗證為準（與注資端一致），確保管理員錢包能補足額度
+    const isAdminUser = userData?.role === 'admin' || (await isVerifiedAdmin(authUser.uid, authUser.emailVerified ? authUser.email : undefined));
+    const role = isAdminUser ? 'admin' : isCertExpert ? 'solver' : 'user';
 
     const account = await getOrCreateCompetitionAccount(authUser.uid, role);
     res.json({ success: true, account });
@@ -354,7 +356,7 @@ router.post('/support', async (req: Request, res: Response) => {
         userRole = (userDoc.exists ? userDoc.data()?.role : 'user') || 'user';
       } catch { userRole = 'user'; }
     }
-    // 確保伺服器端有競賽錢包（每位會員自動開立；管理員補足 1,000 萬）
+    // 確保伺服器端有競賽錢包（每位會員自動開立；管理員補足 2,000 萬）
     try {
       await getOrCreateCompetitionAccount(authUser.uid, isAdminUser ? 'admin' : userRole === 'solver' ? 'solver' : 'user');
     } catch (accErr: any) {

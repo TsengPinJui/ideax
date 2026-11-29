@@ -135059,7 +135059,7 @@ async function getOrCreateCompetitionAccount(userId, userRole = "user") {
   const snap = await accountRef.get();
   const isExpert = userRole === "solver" || await isVerifiedExpert(userId);
   const effectiveRole = userRole === "admin" ? "admin" : isExpert ? "solver" : userRole;
-  const targetInitialPoints = effectiveRole === "admin" ? 1e7 : isExpert ? COMPETITION_POINTS_CONFIG.INITIAL_EXPERT_POINTS : COMPETITION_POINTS_CONFIG.INITIAL_USER_POINTS;
+  const targetInitialPoints = effectiveRole === "admin" ? 2e7 : isExpert ? COMPETITION_POINTS_CONFIG.INITIAL_EXPERT_POINTS : COMPETITION_POINTS_CONFIG.INITIAL_USER_POINTS;
   if (snap.exists) {
     const existing = snap.data();
     if (existing.initialPoints < targetInitialPoints) {
@@ -135068,7 +135068,8 @@ async function getOrCreateCompetitionAccount(userId, userRole = "user") {
         ...existing,
         role: effectiveRole,
         initialPoints: targetInitialPoints,
-        availablePoints: Math.max(existing.availablePoints || 0, targetInitialPoints - (existing.spentPoints || 0)),
+        // 依額度差額直接加進可用餘額（例：管理員 1,000 萬 → 2,000 萬，可用餘額 +1,000 萬）
+        availablePoints: (existing.availablePoints || 0) + diff,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       await accountRef.set(upgraded, { merge: true });
@@ -170848,7 +170849,8 @@ router.get("/account", async (req, res) => {
     const isCertExpert = Boolean(
       userData?.verifiedExpert || userData?.role === "solver" || userData?.role === "expert" || userData?.expertCertStatus === "verified"
     );
-    const role = userData?.role === "admin" ? "admin" : isCertExpert ? "solver" : "user";
+    const isAdminUser = userData?.role === "admin" || await isVerifiedAdmin(authUser.uid, authUser.emailVerified ? authUser.email : void 0);
+    const role = isAdminUser ? "admin" : isCertExpert ? "solver" : "user";
     const account = await getOrCreateCompetitionAccount(authUser.uid, role);
     res.json({ success: true, account });
   } catch (err) {
@@ -175930,7 +175932,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "4.9.42";
+var APP_VERSION = "4.9.43";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([
