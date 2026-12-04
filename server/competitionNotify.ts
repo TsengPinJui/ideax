@@ -210,12 +210,18 @@ export async function buildNotifyItems(grants?: RewardGrant[]): Promise<NotifyIt
 }
 
 /** 寄送通知：未寄過者才寄（force=true 時重寄指定對象） */
-export async function sendCompetitionNotifications(opts: { grants?: RewardGrant[]; onlyUserId?: string; force?: boolean; trigger: string }) {
-  const result = { sent: 0, already: 0, noEmail: 0, notConfigured: 0, failed: 0 };
+export async function sendCompetitionNotifications(opts: { grants?: RewardGrant[]; onlyUserId?: string; force?: boolean; trigger: string; deadlineMs?: number }) {
+  const result = { sent: 0, already: 0, noEmail: 0, notConfigured: 0, failed: 0, remaining: 0 };
+  // 伺服器單次請求有時間上限：超過期限就停下，未寄的下次接續（已寄出的不會重寄）
+  const deadline = Date.now() + (opts.deadlineMs ?? 45_000);
   if (Date.now() < new Date(CERTIFICATE_OPEN_AT).getTime()) return { ...result, skipped: '尚未到公布時間' };
   const { fs, byUser, pointsByUser, regs } = await collectRecipients(opts.grants);
   for (const [userId, certs] of byUser) {
     if (opts.onlyUserId && userId !== opts.onlyUserId) continue;
+    if (Date.now() > deadline) {
+      result.remaining++;
+      continue;
+    }
     const logRef = fs.collection(LOG_COL).doc(userId);
     const now = new Date().toISOString();
     try {
@@ -239,6 +245,7 @@ export async function sendCompetitionNotifications(opts: { grants?: RewardGrant[
       const attachments = await loadAttachments(fs, certs);
       const msg = buildMessage(name, certs, pointsByUser.get(userId) || 0, attachments.length);
       const r = await sendMail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, tag: 'competition_result', attachments, replyTo: process.env.MAIL_REPLY_TO || 'ideax.office@gmail.com' });
+      await new Promise((res) => setTimeout(res, 550)); // 配合寄信服務每秒 2 封的速率限制
       if (r.ok) {
         result.sent++;
         await logRef.set({ userId, status: 'sent', sentAt: now, attachments: attachments.length, mailId: r.id || null, trigger: opts.trigger, error: null }, { merge: true });

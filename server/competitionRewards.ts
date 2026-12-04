@@ -179,7 +179,7 @@ export async function distributeCompetitionRewards(trigger: string): Promise<{ g
     // 點數入帳後同步寄送結果通知信（已寄過者不重寄）
     let notify: any = null;
     try {
-      notify = await sendCompetitionNotifications({ grants: await attachGrantStatus(grants), trigger });
+      notify = await sendCompetitionNotifications({ grants: await attachGrantStatus(grants), trigger, deadlineMs: 25_000 });
     } catch (e: any) {
       notify = { error: String(e?.message || e) };
     }
@@ -221,7 +221,7 @@ export async function maybeAutoDistributeRewards(trigger = 'auto'): Promise<void
     const d = snap.exists ? snap.data() : {};
     const last = d?.rewardsLastResult;
     const doneAfterRelease = d?.rewardsLastRunAt && state.releasedAt && d.rewardsLastRunAt > state.releasedAt;
-    const notifyDone = d?.notifyLastResult && !d.notifyLastResult.failed && !d.notifyLastResult.error && !d.notifyLastResult.skipped;
+    const notifyDone = d?.notifyLastResult && !d.notifyLastResult.failed && !d.notifyLastResult.error && !d.notifyLastResult.skipped && !d.notifyLastResult.remaining;
     if (doneAfterRelease && notifyDone && last && !last.failed && !last.noUser && (d.rewardsLastRunAt || '') > (d.rewardsInvalidatedAt || '')) return;
     await distributeCompetitionRewards(trigger);
   } catch (e: any) {
