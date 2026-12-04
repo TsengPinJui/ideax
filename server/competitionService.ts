@@ -2922,7 +2922,7 @@ export async function getCertificateReleaseState(): Promise<CertificateReleaseSt
 export async function setCertificateReleaseState(adminUid: string, released: boolean): Promise<CertificateReleaseState> {
   const now = new Date().toISOString();
   const state: CertificateReleaseState = { released, releasedAt: now, releasedBy: adminUid };
-  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set({ ...state, rewardsInvalidatedAt: now }, { merge: true });
+  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set({ ...state, rewardsInvalidatedAt: now, autoReleaseDisabled: !released }, { merge: true });
   try {
     await adminDb.collection('competition_audit_logs').doc().set({
       type: released ? 'CERTIFICATES_RELEASED' : 'CERTIFICATES_WITHDRAWN',
@@ -3092,4 +3092,144 @@ export async function verifyCertificateNo(certNo: string): Promise<CompetitionCe
   const all = await computeAllCertificates();
   const hit = all.find((c) => c.certNo === String(certNo || '').trim().toUpperCase());
   return hit || null;
+}
+
+// =============================================================================
+// 決選預設結果（初評版）：12/16 公布時間到，若管理員未更動名次也未撤回，自動套用並公布
+// =============================================================================
+
+export interface DefaultRankItem {
+  rank: number;
+  titleKey: string; // 以標題關鍵字比對提案
+  author: string;
+  label: string;
+  scores: { innovation: number; completeness: number; feasibility: number; business: number; total: number };
+}
+
+const DEFAULT_RANKING_DOC = { col: 'competition_settings', id: 'default_ranking' };
+
+/** 預設結果只存在後台資料庫（不寫進程式碼，避免公開的原始碼提前洩漏名次與分數） */
+export async function getDefaultRanking(): Promise<DefaultRankItem[]> {
+  try {
+    const snap = await adminDb.collection(DEFAULT_RANKING_DOC.col).doc(DEFAULT_RANKING_DOC.id).get();
+    const items = snap.exists ? (snap.data() as any)?.items : null;
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 管理員貼上預設結果：每行「名次|提案標題關鍵字|作者|創新|完整|可行|商業」
+ * 例：1|某提案|作者名|32|16|18|18
+ */
+export async function saveDefaultRankingFromText(adminUid: string, text: string): Promise<DefaultRankItem[]> {
+  const items: DefaultRankItem[] = [];
+  const seen = new Set<number>();
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const parts = line.split('|').map((x) => x.trim());
+    if (parts.length < 7) throw new Error(`格式錯誤：「${line}」需為 名次|標題關鍵字|作者|創新|完整|可行|商業`);
+    const [rankS, titleKey, author, ...nums] = parts;
+    const rank = Number(rankS);
+    const [innovation, completeness, feasibility, business] = nums.slice(0, 4).map(Number);
+    if (!Number.isInteger(rank) || rank < 1 || rank > 10 || seen.has(rank)) throw new Error(`名次需為 1～10 且不可重複：「${line}」`);
+    if (!titleKey || titleKey.length > 80 || author.length > 60) throw new Error(`標題或作者不正確：「${line}」`);
+    const lims = [40, 20, 20, 20];
+    [innovation, completeness, feasibility, business].forEach((v, i) => {
+      if (!Number.isFinite(v) || v < 0 || v > lims[i]) throw new Error(`分數超出範圍：「${line}」`);
+    });
+    seen.add(rank);
+    items.push({
+      rank,
+      titleKey,
+      author,
+      label: titleKey,
+      scores: { innovation, completeness, feasibility, business, total: innovation + completeness + feasibility + business },
+    });
+  }
+  if (!items.length) throw new Error('沒有讀到任何名次');
+  items.sort((x, y) => x.rank - y.rank);
+  await adminDb.collection(DEFAULT_RANKING_DOC.col).doc(DEFAULT_RANKING_DOC.id).set({ items, updatedAt: new Date().toISOString(), updatedBy: adminUid });
+  return items;
+}
+
+/** 依標題關鍵字＋作者找到對應的審核通過解方提案（重複投稿取募資較高者） */
+export async function matchDefaultRanking(): Promise<Array<DefaultRankItem & { proposalId?: string; proposalTitle?: string; sourcePainPointTitle?: string }>> {
+  const solutions = (await getPublicProposals('solution' as StarSeasonStage, undefined)).filter(
+    (p: any) => p.status === 'approved' && !String(p.id || '').startsWith('showcase-')
+  );
+  const defaults = await getDefaultRanking();
+  return defaults.map((d) => {
+    const byTitle = solutions.filter((p: any) => String(p.title || '').includes(d.titleKey));
+    const byAuthor = byTitle.filter((p: any) => String(p.authorName || '').includes(d.author));
+    const pool = (byAuthor.length ? byAuthor : byTitle).sort((a: any, b: any) => (b.supportPoints || 0) - (a.supportPoints || 0));
+    const hit: any = pool[0];
+    return hit ? { ...d, proposalId: hit.id, proposalTitle: hit.title, sourcePainPointTitle: hit.sourcePainPointTitle } : { ...d };
+  });
+}
+
+/** 套用預設名次：寫入 finalRank 與官方確認（與管理員手動確認相同欄位） */
+export async function applyDefaultRanking(by: string): Promise<{ applied: number; missing: string[] }> {
+  const matched = await matchDefaultRanking();
+  const now = new Date().toISOString();
+  let applied = 0;
+  const missing: string[] = [];
+  for (const m of matched) {
+    if (!m.proposalId) {
+      missing.push(m.label);
+      continue;
+    }
+    const ref = adminDb.collection('competition_proposals').doc(m.proposalId);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      missing.push(m.label);
+      continue;
+    }
+    const p = snap.data() as any;
+    await ref.set({ finalRank: m.rank, finalAwardConfirmed: true, grantedStarBadge: true, defaultRankApplied: true, updatedAt: now }, { merge: true });
+    if (p.authorId) {
+      try {
+        await adminDb.collection('users').doc(p.authorId).set({ competitionBadges: FieldValue.arrayUnion('創之星'), updatedAt: now }, { merge: true });
+      } catch {}
+    }
+    if (p.sourcePainPointProposalId) {
+      try {
+        await adminDb.collection('competition_proposals').doc(p.sourcePainPointProposalId).set(
+          { adoptedByWinningSolution: true, adoptedSourceApproved: true, updatedAt: now },
+          { merge: true }
+        );
+      } catch {}
+    }
+    applied++;
+  }
+  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set({ defaultRankingAppliedAt: now, defaultRankingAppliedBy: by }, { merge: true });
+  try {
+    await adminDb.collection('competition_audit_logs').doc().set({ type: 'DEFAULT_RANKING_APPLIED', approvedBy: by, applied, missing, timestamp: now });
+  } catch {}
+  return { applied, missing };
+}
+
+/**
+ * 公布時間到的自動處理：
+ * - 管理員已開放 → 不動
+ * - 管理員曾撤回 → 不自動公布
+ * - 尚無任何已確認名次（未更動）→ 套用預設名次
+ * 然後自動開放下載（後續由點數發放與通知信流程接手）
+ */
+export async function autoPublishWithDefaultIfNeeded(): Promise<{ action: string }> {
+  if (Date.now() < new Date(CERTIFICATE_OPEN_AT).getTime()) return { action: 'not_yet' };
+  const snap = await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).get();
+  const d: any = snap.exists ? snap.data() : {};
+  if (d?.released) return { action: 'already_released' };
+  if (d?.autoReleaseDisabled) return { action: 'withdrawn_by_admin' };
+  const solutions = (await getPublicProposals('solution' as StarSeasonStage, undefined)).filter((p: any) => p.status === 'approved');
+  const hasConfirmed = solutions.some((p: any) => p.finalAwardConfirmed === true && Number(p.finalRank) >= 1);
+  if (!hasConfirmed) {
+    if (!(await getDefaultRanking()).length) return { action: 'no_ranking' };
+    await applyDefaultRanking('system-default');
+  }
+  await setCertificateReleaseState('system-default', true);
+  return { action: hasConfirmed ? 'released_admin_ranking' : 'released_default_ranking' };
 }

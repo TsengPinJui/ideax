@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#341',
+    version: 'v5.0.1',
+    releaseDate: '2026.12.04',
+    releaseTime: '22:52',
+    author: 'IdeaX 核心工程團隊',
+    summary: '創星季後台新增預設決選結果，公布時間到可自動公布',
+    changes: [
+      '後台可設定預設決選結果（僅存於後台），管理員可立即套用或自行調整名次',
+      '公布時間到時，若名次未經管理員更動，系統自動套用預設結果並公布',
+    ],
+  },
+  {
     seqNumber: '#340',
     version: 'v5.0.0',
     releaseDate: '2026.12.04',
@@ -4216,6 +4228,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#341** | **v5.0.1** | 2026.12.04 | 22:52 | IdeaX 創點子核心 | 後台預設決選結果，公布時間到自動公布 |
 | **#340** | **v5.0.0** | 2026.12.04 | 22:45 | IdeaX 創點子核心 | 5.0：創星季結果公布、證書與獎勵發放機制上線 |
 | **#339** | **v4.9.53** | 2026.12.04 | 22:40 | IdeaX 創點子核心 | 證書內文精簡並移除印記 |
 | **#338** | **v4.9.52** | 2026.12.04 | 22:10 | IdeaX 創點子核心 | 移除創星季首頁提案圖片輪播 |

@@ -9,6 +9,7 @@ import {
   getCertificateReleaseState,
   CERTIFICATE_OPEN_AT,
   getServiceFirestore,
+  autoPublishWithDefaultIfNeeded,
   type CompetitionCertificate,
 } from './competitionService';
 import { grantCompetitionRewardPoints } from './pointsLedger';
@@ -206,6 +207,12 @@ export async function maybeAutoDistributeRewards(trigger = 'auto'): Promise<void
   if (now - lastAutoRun < 5 * 60 * 1000) return;
   lastAutoRun = now;
   try {
+    // 公布時間到且管理員未更動：套用預設名次並自動公布
+    try {
+      await autoPublishWithDefaultIfNeeded();
+    } catch (e: any) {
+      console.warn('[competitionRewards] auto publish failed:', e?.message);
+    }
     const state: any = await getCertificateReleaseState();
     if (!rewardsOpenNow(state)) return;
     const fs = await fsOrThrow();

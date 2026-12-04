@@ -134504,7 +134504,9 @@ __export(competitionService_exports, {
   addProposalComment: () => addProposalComment,
   adminAuth: () => adminAuth,
   adminDb: () => adminDb,
+  applyDefaultRanking: () => applyDefaultRanking,
   applyJudge: () => applyJudge,
+  autoPublishWithDefaultIfNeeded: () => autoPublishWithDefaultIfNeeded,
   bindAmbassadorReferralCode: () => bindAmbassadorReferralCode,
   claimShareBonus: () => claimShareBonus,
   computeAllCertificates: () => computeAllCertificates,
@@ -134513,6 +134515,7 @@ __export(competitionService_exports, {
   deleteMirrorAndFirestoreDoc: () => deleteMirrorAndFirestoreDoc,
   ensureProposalsSyncedToFirestore: () => ensureProposalsSyncedToFirestore,
   getCertificateReleaseState: () => getCertificateReleaseState,
+  getDefaultRanking: () => getDefaultRanking,
   getMirrorCollectionMap: () => getMirrorCollectionMap,
   getMyAmbassadorData: () => getMyAmbassadorData,
   getMyCertificates: () => getMyCertificates,
@@ -134526,12 +134529,14 @@ __export(competitionService_exports, {
   incrementProposalView: () => incrementProposalView,
   isVerifiedAdmin: () => isVerifiedAdmin,
   isVerifiedExpert: () => isVerifiedExpert,
+  matchDefaultRanking: () => matchDefaultRanking,
   patchMirrorDoc: () => patchMirrorDoc,
   recordRealPresenceHeartbeat: () => recordRealPresenceHeartbeat,
   recordRealSiteVisit: () => recordRealSiteVisit,
   registerParticipant: () => registerParticipant,
   registerParticipantTeam: () => registerParticipantTeam,
   reviewProposalByAdmin: () => reviewProposalByAdmin,
+  saveDefaultRankingFromText: () => saveDefaultRankingFromText,
   setCertificateReleaseState: () => setCertificateReleaseState,
   supportProposalWithPoints: () => supportProposalWithPoints,
   toggleLikeProposal: () => toggleLikeProposal,
@@ -136472,7 +136477,7 @@ async function getCertificateReleaseState() {
 async function setCertificateReleaseState(adminUid, released) {
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const state = { released, releasedAt: now, releasedBy: adminUid };
-  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set({ ...state, rewardsInvalidatedAt: now }, { merge: true });
+  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set({ ...state, rewardsInvalidatedAt: now, autoReleaseDisabled: !released }, { merge: true });
   try {
     await adminDb.collection("competition_audit_logs").doc().set({
       type: released ? "CERTIFICATES_RELEASED" : "CERTIFICATES_WITHDRAWN",
@@ -136620,7 +136625,117 @@ async function verifyCertificateNo(certNo) {
   const hit = all.find((c) => c.certNo === String(certNo || "").trim().toUpperCase());
   return hit || null;
 }
-var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META;
+async function getDefaultRanking() {
+  try {
+    const snap = await adminDb.collection(DEFAULT_RANKING_DOC.col).doc(DEFAULT_RANKING_DOC.id).get();
+    const items = snap.exists ? snap.data()?.items : null;
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+async function saveDefaultRankingFromText(adminUid, text) {
+  const items = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const parts = line.split("|").map((x2) => x2.trim());
+    if (parts.length < 7) throw new Error(`\u683C\u5F0F\u932F\u8AA4\uFF1A\u300C${line}\u300D\u9700\u70BA \u540D\u6B21|\u6A19\u984C\u95DC\u9375\u5B57|\u4F5C\u8005|\u5275\u65B0|\u5B8C\u6574|\u53EF\u884C|\u5546\u696D`);
+    const [rankS, titleKey2, author, ...nums] = parts;
+    const rank = Number(rankS);
+    const [innovation, completeness, feasibility, business] = nums.slice(0, 4).map(Number);
+    if (!Number.isInteger(rank) || rank < 1 || rank > 10 || seen.has(rank)) throw new Error(`\u540D\u6B21\u9700\u70BA 1\uFF5E10 \u4E14\u4E0D\u53EF\u91CD\u8907\uFF1A\u300C${line}\u300D`);
+    if (!titleKey2 || titleKey2.length > 80 || author.length > 60) throw new Error(`\u6A19\u984C\u6216\u4F5C\u8005\u4E0D\u6B63\u78BA\uFF1A\u300C${line}\u300D`);
+    const lims = [40, 20, 20, 20];
+    [innovation, completeness, feasibility, business].forEach((v, i2) => {
+      if (!Number.isFinite(v) || v < 0 || v > lims[i2]) throw new Error(`\u5206\u6578\u8D85\u51FA\u7BC4\u570D\uFF1A\u300C${line}\u300D`);
+    });
+    seen.add(rank);
+    items.push({
+      rank,
+      titleKey: titleKey2,
+      author,
+      label: titleKey2,
+      scores: { innovation, completeness, feasibility, business, total: innovation + completeness + feasibility + business }
+    });
+  }
+  if (!items.length) throw new Error("\u6C92\u6709\u8B80\u5230\u4EFB\u4F55\u540D\u6B21");
+  items.sort((x2, y) => x2.rank - y.rank);
+  await adminDb.collection(DEFAULT_RANKING_DOC.col).doc(DEFAULT_RANKING_DOC.id).set({ items, updatedAt: (/* @__PURE__ */ new Date()).toISOString(), updatedBy: adminUid });
+  return items;
+}
+async function matchDefaultRanking() {
+  const solutions = (await getPublicProposals("solution", void 0)).filter(
+    (p) => p.status === "approved" && !String(p.id || "").startsWith("showcase-")
+  );
+  const defaults = await getDefaultRanking();
+  return defaults.map((d) => {
+    const byTitle = solutions.filter((p) => String(p.title || "").includes(d.titleKey));
+    const byAuthor = byTitle.filter((p) => String(p.authorName || "").includes(d.author));
+    const pool = (byAuthor.length ? byAuthor : byTitle).sort((a, b) => (b.supportPoints || 0) - (a.supportPoints || 0));
+    const hit = pool[0];
+    return hit ? { ...d, proposalId: hit.id, proposalTitle: hit.title, sourcePainPointTitle: hit.sourcePainPointTitle } : { ...d };
+  });
+}
+async function applyDefaultRanking(by2) {
+  const matched = await matchDefaultRanking();
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  let applied = 0;
+  const missing = [];
+  for (const m2 of matched) {
+    if (!m2.proposalId) {
+      missing.push(m2.label);
+      continue;
+    }
+    const ref = adminDb.collection("competition_proposals").doc(m2.proposalId);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      missing.push(m2.label);
+      continue;
+    }
+    const p = snap.data();
+    await ref.set({ finalRank: m2.rank, finalAwardConfirmed: true, grantedStarBadge: true, defaultRankApplied: true, updatedAt: now }, { merge: true });
+    if (p.authorId) {
+      try {
+        await adminDb.collection("users").doc(p.authorId).set({ competitionBadges: FieldValue3.arrayUnion("\u5275\u4E4B\u661F"), updatedAt: now }, { merge: true });
+      } catch {
+      }
+    }
+    if (p.sourcePainPointProposalId) {
+      try {
+        await adminDb.collection("competition_proposals").doc(p.sourcePainPointProposalId).set(
+          { adoptedByWinningSolution: true, adoptedSourceApproved: true, updatedAt: now },
+          { merge: true }
+        );
+      } catch {
+      }
+    }
+    applied++;
+  }
+  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set({ defaultRankingAppliedAt: now, defaultRankingAppliedBy: by2 }, { merge: true });
+  try {
+    await adminDb.collection("competition_audit_logs").doc().set({ type: "DEFAULT_RANKING_APPLIED", approvedBy: by2, applied, missing, timestamp: now });
+  } catch {
+  }
+  return { applied, missing };
+}
+async function autoPublishWithDefaultIfNeeded() {
+  if (Date.now() < new Date(CERTIFICATE_OPEN_AT).getTime()) return { action: "not_yet" };
+  const snap = await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).get();
+  const d = snap.exists ? snap.data() : {};
+  if (d?.released) return { action: "already_released" };
+  if (d?.autoReleaseDisabled) return { action: "withdrawn_by_admin" };
+  const solutions = (await getPublicProposals("solution", void 0)).filter((p) => p.status === "approved");
+  const hasConfirmed = solutions.some((p) => p.finalAwardConfirmed === true && Number(p.finalRank) >= 1);
+  if (!hasConfirmed) {
+    if (!(await getDefaultRanking()).length) return { action: "no_ranking" };
+    await applyDefaultRanking("system-default");
+  }
+  await setCertificateReleaseState("system-default", true);
+  return { action: hasConfirmed ? "released_admin_ranking" : "released_default_ranking" };
+}
+var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META, DEFAULT_RANKING_DOC;
 var init_competitionService = __esm({
   "server/competitionService.ts"() {
     init_app();
@@ -136914,6 +137029,7 @@ var init_competitionService = __esm({
       pain_point_adoption_top10: { title: "\u75DB\u9EDE\u63A1\u7528\u597D\u79AE", reward: "\u50F9\u503C NT$500 \u597D\u79AE\uFF08\u542B 400 \u9EDE\u63D0\u554F\u91D1\uFF0C\u6548\u671F 60 \u65E5\uFF09" },
       pain_point_submit: { title: "\u75DB\u9EDE\u63D0\u51FA\u734E", reward: "200 \u9EDE IdeaX \u5275\u9EDE\u5B50\u5E73\u53F0\u9EDE\u6578\uFF08\u50F9\u503C NT$250\uFF0C\u6548\u671F 60 \u65E5\uFF09" }
     };
+    DEFAULT_RANKING_DOC = { col: "competition_settings", id: "default_ranking" };
   }
 });
 
@@ -171844,6 +171960,11 @@ async function maybeAutoDistributeRewards(trigger = "auto") {
   if (now - lastAutoRun < 5 * 60 * 1e3) return;
   lastAutoRun = now;
   try {
+    try {
+      await autoPublishWithDefaultIfNeeded();
+    } catch (e2) {
+      console.warn("[competitionRewards] auto publish failed:", e2?.message);
+    }
     const state = await getCertificateReleaseState();
     if (!rewardsOpenNow(state)) return;
     const fs5 = await fsOrThrow2();
@@ -173110,7 +173231,12 @@ router.get("/admin/certificates", async (req, res) => {
       console.warn("[certificates] notify list failed:", e2?.message);
     }
     res.set("Cache-Control", "private, no-store");
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured() });
+    let defaultRanking = [];
+    try {
+      defaultRanking = await matchDefaultRanking();
+    } catch {
+    }
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured(), defaultRanking });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -173140,6 +173266,26 @@ router.post("/admin/certificates/distribute", async (req, res) => {
     if (!admin) return;
     const distribution = await distributeCompetitionRewards("admin_manual");
     res.json({ success: true, distribution });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/default-ranking", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const items = await saveDefaultRankingFromText(admin.uid, String(req.body?.text || ""));
+    res.json({ success: true, count: items.length });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/apply-default", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const result = await applyDefaultRanking(admin.uid);
+    res.json({ success: true, result });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -176669,7 +176815,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.0.0";
+var APP_VERSION = "5.0.1";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([
