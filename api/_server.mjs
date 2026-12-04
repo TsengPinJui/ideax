@@ -136472,7 +136472,7 @@ async function getCertificateReleaseState() {
 async function setCertificateReleaseState(adminUid, released) {
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const state = { released, releasedAt: now, releasedBy: adminUid };
-  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set(state, { merge: true });
+  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set({ ...state, rewardsInvalidatedAt: now }, { merge: true });
   try {
     await adminDb.collection("competition_audit_logs").doc().set({
       type: released ? "CERTIFICATES_RELEASED" : "CERTIFICATES_WITHDRAWN",
@@ -170786,6 +170786,848 @@ async function uploadInlineProposalImages(data, uid, enabled) {
   return JSON.parse(json2.replace(INLINE_IMAGE_RE, (m2) => urlByData.get(m2) || m2));
 }
 
+// server/competitionRewards.ts
+init_competitionService();
+
+// server/pointsLedger.ts
+init_app();
+init_firebase_applet_config();
+init_competitionService();
+init_types();
+import { createHash as createHash2 } from "node:crypto";
+var SPEND_PURPOSES = ["tip", "unlock", "promote", "service", "chat_offer", "subscription", "withdraw"];
+var MAX_AMOUNT = 1e7;
+var PointsError = class extends Error {
+  constructor(message2, status = 400) {
+    super(message2);
+    this.status = status;
+  }
+};
+async function getAdminDb() {
+  if (!hasAdminCredentials) throw new PointsError("\u4F3A\u670D\u5668\u5C1A\u672A\u8A2D\u5B9A FIREBASE_SERVICE_ACCOUNT", 503);
+  const { getFirestore: getFirestore3, FieldValue: FieldValue4 } = await Promise.resolve().then(() => (init_firestore(), firestore_exports));
+  const app2 = getApps()[0];
+  const dbId = firebase_applet_config_default.firestoreDatabaseId;
+  return { db: dbId ? getFirestore3(app2, dbId) : getFirestore3(app2), FieldValue: FieldValue4 };
+}
+function cleanAmount(n) {
+  const v = Math.floor(Number(n));
+  if (!Number.isFinite(v) || v <= 0 || v > MAX_AMOUNT) throw new PointsError("\u9EDE\u6578\u6578\u984D\u4E0D\u6B63\u78BA");
+  return v;
+}
+async function findUserDocByAuth(auth, injected) {
+  const { db } = injected || await getAdminDb();
+  const direct = await db.collection("users").doc(auth.uid).get();
+  if (direct.exists) return direct.ref;
+  const byAuth = await db.collection("users").where("authUid", "==", auth.uid).limit(1).get();
+  if (!byAuth.empty) return byAuth.docs[0].ref;
+  if (auth.email && auth.emailVerified) {
+    const email = auth.email.toLowerCase();
+    const byPrivate = await db.collection("user_private").where("email", "==", email).limit(1).get();
+    if (!byPrivate.empty) return db.collection("users").doc(byPrivate.docs[0].id);
+    const byEmail = await db.collection("users").where("email", "==", email).limit(1).get();
+    if (!byEmail.empty) return byEmail.docs[0].ref;
+  }
+  return null;
+}
+async function applyPointsOp(auth, input) {
+  const { db, FieldValue: FieldValue4 } = await getAdminDb();
+  const isAdmin = await isVerifiedAdmin(auth.uid);
+  return applyPointsOpWith({ db, FieldValue: FieldValue4, isAdmin }, auth, input);
+}
+async function grantSignupBonus(auth) {
+  const { db } = await getAdminDb();
+  const userRef = await findUserDocByAuth(auth, { db });
+  if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u7A0D\u5F8C\u91CD\u65B0\u6574\u7406", 404);
+  const userSnap = await userRef.get();
+  const createdAtMs = userSnap.createTime?.toMillis?.();
+  if (!userSnap.exists || !createdAtMs || Date.now() - createdAtMs > 24 * 60 * 60 * 1e3) {
+    throw new PointsError("\u6B64\u8A3B\u518A\u734E\u52F5\u50C5\u63D0\u4F9B\u65B0\u8A3B\u518A\u6703\u54E1\u9818\u53D6", 403);
+  }
+  const bonusId = createHash2("sha256").update(`signup-platform-points:${userRef.id}`).digest("hex");
+  const ledgerRef = db.collection("points_ledger").doc(`signup_bonus_${bonusId}`);
+  return db.runTransaction(async (tx) => {
+    const [freshUser, priorBonus] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
+    if (!freshUser.exists) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599", 404);
+    const balance = Number(freshUser.get("balance")) || 0;
+    if (priorBonus.exists) return { userId: userRef.id, balance, granted: false };
+    const next = balance + 100;
+    tx.update(userRef, { balance: next });
+    tx.create(ledgerRef, {
+      userId: userRef.id,
+      op: "earn",
+      source: "signup_bonus",
+      delta: 100,
+      balanceAfter: next,
+      note: "\u65B0\u8A3B\u518A\u5E73\u53F0\u9EDE\u734E\u52F5 100 \u9EDE",
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return { userId: userRef.id, balance: next, granted: true };
+  });
+}
+async function grantFirstPostBonus(auth) {
+  const { db } = await getAdminDb();
+  const userRef = await findUserDocByAuth(auth, { db });
+  if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u7A0D\u5F8C\u91CD\u65B0\u6574\u7406", 404);
+  const bonusId = createHash2("sha256").update(`first-post-bonus:${userRef.id}`).digest("hex");
+  const ledgerRef = db.collection("points_ledger").doc(`first_post_bonus_${bonusId}`);
+  return db.runTransaction(async (tx) => {
+    const [freshUser, priorBonus] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
+    if (!freshUser.exists) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599", 404);
+    const balance = Number(freshUser.get("balance")) || 0;
+    if (priorBonus.exists || freshUser.get("hasReceivedFirstPostBonus")) {
+      return { userId: userRef.id, balance, granted: false };
+    }
+    const next = balance + 200;
+    tx.update(userRef, { balance: next, hasReceivedFirstPostBonus: true });
+    tx.create(ledgerRef, {
+      userId: userRef.id,
+      op: "earn",
+      source: "first_post_bonus",
+      delta: 200,
+      balanceAfter: next,
+      note: "\u9996\u6B21\u767C\u6587\u734E\u52F5\u8D08\u9001 200 \u5E73\u53F0\u9EDE",
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return { userId: userRef.id, balance: next, granted: true };
+  });
+}
+async function spendProjectPlanExport(auth, input) {
+  const { db } = await getAdminDb();
+  const userRef = await findUserDocByAuth(auth, { db });
+  if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165", 404);
+  const key = createHash2("sha256").update(`${userRef.id}:${input.projectId}:${input.requestId}`).digest("hex");
+  const ledgerRef = db.collection("points_ledger").doc(`project_plan_${key}`);
+  return db.runTransaction(async (tx) => {
+    const [userSnap, prior] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
+    if (!userSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599", 404);
+    if (prior.exists) throw new PointsError("\u9019\u6B21\u532F\u51FA\u8ACB\u6C42\u5DF2\u8655\u7406\uFF0C\u8ACB\u91CD\u65B0\u64CD\u4F5C", 409);
+    const balance = Number(userSnap.get("balance")) || 0;
+    if (balance < 50) throw new PointsError(`\u5E73\u53F0\u9EDE\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance} \u9EDE\uFF0C\u532F\u51FA\u9700 50 \u9EDE\uFF09`, 402);
+    const next = balance - 50;
+    tx.update(userRef, { balance: next });
+    tx.create(ledgerRef, {
+      userId: userRef.id,
+      op: "spend",
+      purpose: "project_plan_export",
+      projectId: input.projectId,
+      requestId: input.requestId,
+      delta: -50,
+      balanceAfter: next,
+      status: "processing",
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return { userId: userRef.id, balance: next, ledgerId: ledgerRef.id };
+  });
+}
+async function refundProjectPlanExport(ledgerId) {
+  const { db } = await getAdminDb();
+  const ledgerRef = db.collection("points_ledger").doc(ledgerId);
+  return db.runTransaction(async (tx) => {
+    const ledgerSnap = await tx.get(ledgerRef);
+    if (!ledgerSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u532F\u51FA\u6263\u9EDE\u7D00\u9304", 404);
+    const ledger = ledgerSnap.data() || {};
+    if (ledger.status === "refunded") return { refunded: false, balance: Number(ledger.refundBalanceAfter) || 0 };
+    if (ledger.status !== "processing") throw new PointsError("\u532F\u51FA\u6263\u9EDE\u7D00\u9304\u72C0\u614B\u4E0D\u6B63\u78BA", 409);
+    const userRef = db.collection("users").doc(String(ledger.userId || ""));
+    const userSnap = await tx.get(userRef);
+    if (!userSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u6703\u54E1\u8CC7\u6599\uFF0C\u7121\u6CD5\u9000\u9084\u9EDE\u6578", 404);
+    const next = (Number(userSnap.get("balance")) || 0) + 50;
+    tx.update(userRef, { balance: next });
+    tx.update(ledgerRef, { status: "refunded", refundedAt: (/* @__PURE__ */ new Date()).toISOString(), refundBalanceAfter: next });
+    const refundRef = db.collection("points_ledger").doc();
+    tx.create(refundRef, {
+      userId: userRef.id,
+      op: "earn",
+      source: "project_plan_export_refund",
+      refId: ledgerRef.id,
+      delta: 50,
+      balanceAfter: next,
+      note: "\u4F01\u5283\u66F8\u751F\u6210\u5931\u6557\u9000\u9084\u5E73\u53F0\u9EDE",
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return { refunded: true, balance: next };
+  });
+}
+async function completeProjectPlanExport(ledgerId) {
+  const { db } = await getAdminDb();
+  await db.collection("points_ledger").doc(ledgerId).update({ status: "completed", completedAt: (/* @__PURE__ */ new Date()).toISOString() });
+}
+async function applyPointsOpWith(deps, auth, input) {
+  const { db, FieldValue: FieldValue4, isAdmin } = deps;
+  if (input.op === "admin_adjust") {
+    if (!isAdmin) throw new PointsError("\u50C5\u9650\u7BA1\u7406\u54E1", 403);
+    const delta = Math.trunc(Number(input.delta));
+    if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > MAX_AMOUNT) throw new PointsError("\u8ABF\u6574\u6578\u984D\u4E0D\u6B63\u78BA");
+    const ref = db.collection("users").doc(String(input.userId || ""));
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new PointsError("\u627E\u4E0D\u5230\u6703\u54E1", 404);
+      const balance = Number(snap.get("balance")) || 0;
+      const next = balance + delta;
+      if (next < 0) throw new PointsError("\u8ABF\u6574\u5F8C\u9918\u984D\u4E0D\u53EF\u70BA\u8CA0\u6578");
+      tx.update(ref, { balance: next });
+      tx.set(db.collection("points_ledger").doc(), {
+        userId: ref.id,
+        op: "admin_adjust",
+        delta,
+        balanceAfter: next,
+        byAuthUid: auth.uid,
+        note: String(input.note || "").slice(0, 200),
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      return { userId: ref.id, balance: next, withheldPoints: Number(snap.get("withheldPoints")) || 0 };
+    });
+  }
+  const userRef = await findUserDocByAuth(auth, { db });
+  if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165", 404);
+  if (input.op === "spend") {
+    const amount = cleanAmount(input.amount);
+    if (!SPEND_PURPOSES.includes(input.purpose)) throw new PointsError("\u7528\u9014\u4E0D\u6B63\u78BA");
+    const creditsPayee = input.purpose === "tip" || input.purpose === "chat_offer";
+    const toRef = input.toUserId && creditsPayee ? db.collection("users").doc(String(input.toUserId)) : null;
+    if (toRef && toRef.id === userRef.id) throw new PointsError("\u7121\u6CD5\u6253\u8CDE\u7D66\u81EA\u5DF1");
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      const toSnap = toRef ? await tx.get(toRef) : null;
+      const balance = Number(snap.get("balance")) || 0;
+      if (balance < amount) throw new PointsError(`\u9EDE\u6578\u9918\u984D\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance} \u9EDE\uFF0C\u9700 ${amount} \u9EDE\uFF09`, 402);
+      const next = balance - amount;
+      tx.update(userRef, { balance: next });
+      if (toRef && toSnap?.exists) {
+        if (input.purpose === "tip") {
+          tx.update(toRef, {
+            tipReceivablesPoints: FieldValue4.increment(amount),
+            thisWeekTipPoints: FieldValue4.increment(amount)
+          });
+        } else {
+          tx.update(toRef, { bountyReceivablesPoints: FieldValue4.increment(amount) });
+        }
+      }
+      tx.set(db.collection("points_ledger").doc(), {
+        userId: userRef.id,
+        op: "spend",
+        purpose: input.purpose,
+        delta: -amount,
+        balanceAfter: next,
+        refId: input.refId || null,
+        toUserId: toRef?.id || null,
+        note: String(input.note || "").slice(0, 200),
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      return { userId: userRef.id, balance: next, withheldPoints: Number(snap.get("withheldPoints")) || 0 };
+    });
+  }
+  if (input.op === "unlock_answer") {
+    return unlockAnswerTx(db, userRef, auth, input);
+  }
+  if (input.op === "payout_request") {
+    const amount = cleanAmount(input.amount);
+    if (amount < 100) throw new PointsError("\u55AE\u6B21\u64A5\u6B3E\u7533\u8ACB\u6700\u4F4E 100 \u9EDE");
+    const source = input.source === "earnings" || input.source === "combined" ? input.source : "tips";
+    const feeRateOf = await loadFeeRateResolver(db);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      const tips = Number(snap.get("tipReceivablesPoints")) || 0;
+      const earnings = Number(snap.get("bountyReceivablesPoints")) || 0;
+      let fromEarnings = 0;
+      let fromTips = 0;
+      if (source === "tips") fromTips = amount;
+      else if (source === "earnings") fromEarnings = amount;
+      else {
+        fromEarnings = Math.min(earnings, amount);
+        fromTips = amount - fromEarnings;
+      }
+      if (fromTips > tips || fromEarnings > earnings) {
+        throw new PointsError(`\u53EF\u64A5\u6B3E\u9EDE\u6578\u4E0D\u8DB3\uFF08\u6253\u8CDE ${tips} \u9EDE\u3001\u65B9\u6848\u8207\u61F8\u8CDE\u6536\u5165 ${earnings} \u9EDE\uFF09`, 402);
+      }
+      const nextTips = tips - fromTips;
+      const nextEarnings = earnings - fromEarnings;
+      const feeRate = feeRateOf(String(snap.get("subscriptionTier") || "free"));
+      const fee = feeRate > 0 ? Math.round(amount * feeRate) : 0;
+      const bonus = feeRate < 0 ? Math.round(amount * Math.abs(feeRate)) : 0;
+      const net2 = amount - fee + bonus;
+      tx.update(userRef, { tipReceivablesPoints: nextTips, bountyReceivablesPoints: nextEarnings });
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      tx.set(db.collection("payout_requests").doc(), {
+        userId: userRef.id,
+        byAuthUid: auth.uid,
+        amount,
+        fromTips,
+        fromEarnings,
+        feeRate,
+        fee,
+        bonus,
+        netAmount: net2,
+        status: "pending",
+        note: String(input.note || "").slice(0, 300),
+        createdAt: now
+      });
+      tx.set(db.collection("points_ledger").doc(), {
+        userId: userRef.id,
+        op: "payout_request",
+        delta: 0,
+        receivableDelta: -amount,
+        tipsAfter: nextTips,
+        earningsAfter: nextEarnings,
+        netAmount: net2,
+        note: String(input.note || "").slice(0, 200),
+        createdAt: now
+      });
+      return {
+        userId: userRef.id,
+        balance: Number(snap.get("balance")) || 0,
+        withheldPoints: Number(snap.get("withheldPoints")) || 0,
+        tipReceivablesPoints: nextTips,
+        bountyReceivablesPoints: nextEarnings,
+        netAmount: net2
+      };
+    });
+  }
+  if (input.op === "escrow_hold") {
+    const amount = cleanAmount(input.amount);
+    const refId = String(input.refId || "").slice(0, 120);
+    if (!refId) throw new PointsError("\u7F3A\u5C11\u9810\u6263\u9805\u76EE");
+    const escrowRef = db.collection("points_escrow").doc(`${userRef.id}__${refId}`);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      const escrowSnap = await tx.get(escrowRef);
+      const balance = Number(snap.get("balance")) || 0;
+      if (balance < amount) throw new PointsError(`\u9EDE\u6578\u9918\u984D\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance} \u9EDE\uFF0C\u9700 ${amount} \u9EDE\uFF09`, 402);
+      const next = balance - amount;
+      const withheld = (Number(snap.get("withheldPoints")) || 0) + amount;
+      tx.update(userRef, { balance: next, withheldPoints: withheld });
+      const prevRemaining = escrowSnap.exists ? Number(escrowSnap.get("remaining")) || 0 : 0;
+      tx.set(
+        escrowRef,
+        {
+          payerId: userRef.id,
+          refId,
+          amount: (escrowSnap.exists ? Number(escrowSnap.get("amount")) || 0 : 0) + amount,
+          remaining: prevRemaining + amount,
+          status: "held",
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          ...escrowSnap.exists ? {} : { createdAt: (/* @__PURE__ */ new Date()).toISOString() }
+        },
+        { merge: true }
+      );
+      tx.set(db.collection("points_ledger").doc(), {
+        userId: userRef.id,
+        op: "escrow_hold",
+        delta: -amount,
+        balanceAfter: next,
+        withheldAfter: withheld,
+        refId,
+        note: String(input.note || "").slice(0, 200),
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      return { userId: userRef.id, balance: next, withheldPoints: withheld };
+    });
+  }
+  if (input.op === "escrow_release") {
+    const amount = cleanAmount(input.amount);
+    const refId = String(input.refId || "").slice(0, 120);
+    if (!refId) throw new PointsError("\u7F3A\u5C11\u9810\u6263\u9805\u76EE");
+    if (input.mode !== "refund" && input.mode !== "payout") throw new PointsError("\u91CB\u653E\u65B9\u5F0F\u4E0D\u6B63\u78BA");
+    const payerRef = isAdmin && input.payerUserId ? db.collection("users").doc(String(input.payerUserId)) : userRef;
+    const escrowRef = db.collection("points_escrow").doc(`${payerRef.id}__${refId}`);
+    const questionRef = db.collection("questions").doc(refId);
+    let payeeRef = null;
+    if (input.mode === "payout" && input.toAnswerId) {
+      const ansId = String(input.toAnswerId).slice(0, 160);
+      const aSnap = await db.collection("answers").doc(ansId).get();
+      if (!aSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u8981\u64A5\u4ED8\u7684\u89E3\u7B54", 404);
+      const ans = aSnap.data() || {};
+      if (ans.questionId !== refId && !refId.startsWith(`${ansId}#`)) throw new PointsError("\u89E3\u7B54\u8207\u9810\u6263\u9805\u76EE\u4E0D\u7B26");
+      payeeRef = await findSolverUserRef(db, ans);
+      if (!payeeRef) throw new PointsError("\u627E\u4E0D\u5230\u89E3\u7B54\u8005\u7684\u6703\u54E1\u8CC7\u6599", 404);
+      if (payeeRef.id === payerRef.id) throw new PointsError("\u4E0D\u80FD\u64A5\u4ED8\u7D66\u81EA\u5DF1");
+    }
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(payerRef);
+      if (!snap.exists) throw new PointsError("\u627E\u4E0D\u5230\u4ED8\u6B3E\u6703\u54E1", 404);
+      const payeeSnap = payeeRef ? await tx.get(payeeRef) : null;
+      const escrowSnap = await tx.get(escrowRef);
+      let available;
+      if (escrowSnap.exists) {
+        available = Number(escrowSnap.get("remaining")) || 0;
+      } else {
+        const qSnap = await tx.get(questionRef);
+        const isAuthor = qSnap.exists && qSnap.get("authorId") === payerRef.id;
+        if (!isAuthor && !isAdmin) throw new PointsError("\u627E\u4E0D\u5230\u9019\u7B46\u9810\u6263\u7D00\u9304", 404);
+        available = Math.min(
+          Number(snap.get("withheldPoints")) || 0,
+          qSnap.exists ? Number(qSnap.get("withheldBounty") ?? qSnap.get("bounty")) || 0 : 0
+        );
+      }
+      if (amount > available) throw new PointsError(`\u53EF\u91CB\u653E\u7684\u9810\u6263\u53EA\u5269 ${available} \u9EDE`);
+      const withheld = Math.max(0, (Number(snap.get("withheldPoints")) || 0) - amount);
+      const balance = (Number(snap.get("balance")) || 0) + (input.mode === "refund" ? amount : 0);
+      tx.update(payerRef, { withheldPoints: withheld, balance });
+      if (payeeRef && payeeSnap?.exists) {
+        const earned = (Number(payeeSnap.get("bountyReceivablesPoints")) || 0) + amount;
+        tx.update(payeeRef, { bountyReceivablesPoints: earned });
+        tx.set(db.collection("points_ledger").doc(), {
+          userId: payeeRef.id,
+          op: "earn",
+          source: refId.includes("#phase") ? "phase" : "bounty",
+          receivableDelta: amount,
+          receivableAfter: earned,
+          refId,
+          fromUserId: payerRef.id,
+          createdAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }
+      tx.set(
+        escrowRef,
+        {
+          payerId: payerRef.id,
+          refId,
+          remaining: available - amount,
+          status: available - amount <= 0 ? "released" : "held",
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        { merge: true }
+      );
+      tx.set(db.collection("points_ledger").doc(), {
+        userId: payerRef.id,
+        op: "escrow_release",
+        mode: input.mode,
+        delta: input.mode === "refund" ? amount : 0,
+        balanceAfter: balance,
+        withheldAfter: withheld,
+        refId,
+        byAuthUid: auth.uid,
+        note: String(input.note || "").slice(0, 200),
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      return { userId: payerRef.id, balance, withheldPoints: withheld, paidToUserId: payeeRef?.id || null };
+    });
+  }
+  if (input.op === "subscribe") {
+    const plan = SUBSCRIPTION_PLANS[String(input.tier)];
+    if (!plan || input.tier === "free") throw new PointsError("\u7121\u6548\u7684\u65B9\u6848");
+    const cycle = plan.billingCycles.find((c) => c.cycle === input.cycle) || plan.billingCycles[0];
+    const price = Math.max(0, Math.floor(Number(cycle.price) || 0));
+    const months = Math.max(1, Number(cycle.durationMonths) || 1);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      const currentTier = snap.get("subscriptionTier") || "free";
+      const expiresAt = Date.parse(snap.get("subscriptionExpiresAt") || "") || 0;
+      if (currentTier !== "free" && expiresAt > Date.now()) {
+        throw new PointsError("\u76EE\u524D\u65B9\u6848\u5C1A\u672A\u5230\u671F\uFF0C\u8B8A\u66F4\u65B9\u6848\u5C07\u65BC\u4E0B\u500B\u671F\u9593\u751F\u6548");
+      }
+      const balance = Number(snap.get("balance")) || 0;
+      if (balance < price) throw new PointsError(`\u9EDE\u6578\u9918\u984D\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance} \u9EDE\uFF0C\u9700 ${price} \u9EDE\uFF09`, 402);
+      const next = balance - price;
+      const expiry = /* @__PURE__ */ new Date();
+      expiry.setMonth(expiry.getMonth() + months);
+      const expiryStr = expiry.toISOString().split("T")[0];
+      tx.update(userRef, {
+        balance: next,
+        subscriptionTier: input.tier,
+        subscriptionExpiresAt: expiryStr,
+        nextSubscriptionTier: FieldValue4.delete(),
+        nextSubscriptionCycle: FieldValue4.delete(),
+        nextSubscriptionEffectiveAt: FieldValue4.delete()
+      });
+      tx.set(db.collection("points_ledger").doc(), {
+        userId: userRef.id,
+        op: "subscribe",
+        tier: input.tier,
+        cycle: cycle.cycle,
+        delta: -price,
+        balanceAfter: next,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      return { userId: userRef.id, balance: next, withheldPoints: Number(snap.get("withheldPoints")) || 0, subscriptionTier: input.tier, subscriptionExpiresAt: expiryStr };
+    });
+  }
+  throw new PointsError("\u4E0D\u652F\u63F4\u7684\u64CD\u4F5C");
+}
+async function processSubscriptionExpiry() {
+  const { db, FieldValue: FieldValue4 } = await getAdminDb();
+  const today = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+  const snap = await db.collection("users").where("subscriptionExpiresAt", "<", today).limit(200).get();
+  let renewed = 0;
+  let downgraded = 0;
+  for (const d of snap.docs) {
+    const u = d.data();
+    if (!u.subscriptionTier || u.subscriptionTier === "free") continue;
+    await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(d.ref);
+      const data = fresh.data() || {};
+      const target = data.nextSubscriptionTier || null;
+      const plan = target && target !== "free" ? SUBSCRIPTION_PLANS[target] : null;
+      const cycle = plan ? plan.billingCycles.find((c) => c.cycle === data.nextSubscriptionCycle) || plan.billingCycles[0] : null;
+      const price = cycle ? Math.max(0, Math.floor(Number(cycle.price) || 0)) : 0;
+      const balance = Number(data.balance) || 0;
+      const clearNext = {
+        nextSubscriptionTier: FieldValue4.delete(),
+        nextSubscriptionCycle: FieldValue4.delete(),
+        nextSubscriptionEffectiveAt: FieldValue4.delete()
+      };
+      if (plan && balance >= price) {
+        const expiry = /* @__PURE__ */ new Date();
+        expiry.setMonth(expiry.getMonth() + Math.max(1, Number(cycle.durationMonths) || 1));
+        tx.update(d.ref, { balance: balance - price, subscriptionTier: target, subscriptionExpiresAt: expiry.toISOString().split("T")[0], ...clearNext });
+        tx.set(db.collection("points_ledger").doc(), {
+          userId: d.id,
+          op: "subscribe_renew",
+          tier: target,
+          delta: -price,
+          balanceAfter: balance - price,
+          createdAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        renewed++;
+      } else {
+        tx.update(d.ref, { subscriptionTier: "free", ...clearNext });
+        downgraded++;
+      }
+    });
+  }
+  return { renewed, downgraded };
+}
+async function isPaidPlatformMode(db) {
+  try {
+    const snap = await db.collection("platform_settings").doc("global").get();
+    if (!snap.exists) return false;
+    const d = snap.data() || {};
+    return d.isRaceMode === false && d.isNoPaymentMode !== true && d.isDemoMode !== true;
+  } catch {
+    return false;
+  }
+}
+function memberIdsOf(userRef, auth) {
+  return Array.from(new Set([userRef?.id, auth.uid].filter(Boolean)));
+}
+async function unlockAnswerTx(db, userRef, auth, input) {
+  const answerId = String(input.answerId || "").slice(0, 160);
+  if (!answerId || answerId.includes("/")) throw new PointsError("\u7F3A\u5C11\u89E3\u7B54\u7DE8\u865F");
+  const paidMode = await isPaidPlatformMode(db);
+  const answerRef = db.collection("answers").doc(answerId);
+  return db.runTransaction(async (tx) => {
+    const aSnap = await tx.get(answerRef);
+    if (!aSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u9019\u5247\u89E3\u7B54", 404);
+    const ans = aSnap.data() || {};
+    const userSnap = await tx.get(userRef);
+    const balance0 = Number(userSnap.get("balance")) || 0;
+    const withheld0 = Number(userSnap.get("withheldPoints")) || 0;
+    const ids = memberIdsOf(userRef, auth);
+    const already = Array.isArray(ans.unlockedByUserIds) ? ans.unlockedByUserIds : [];
+    const isSolver = ans.solverAuthUid === auth.uid || ids.includes(ans.solverId);
+    const done = { userId: userRef.id, balance: balance0, withheldPoints: withheld0, unlocked: true };
+    if (isSolver || ids.some((id) => already.includes(id))) return done;
+    const solverRef = paidMode ? await findSolverUserRef(db, ans, tx) : null;
+    const solverSnap = solverRef ? await tx.get(solverRef) : null;
+    const price = Math.max(0, Math.floor(Number(ans.price) || 0));
+    let pay = 0;
+    let offset = 0;
+    let questionRef = null;
+    let qSnap = null;
+    let escrowRef = null;
+    let escrowAvailable = 0;
+    if (paidMode && ans.isPaid !== false && ans.type !== "discussion" && price > 0) {
+      if (input.useWithheldOffset !== false && ans.questionId) {
+        questionRef = db.collection("questions").doc(String(ans.questionId));
+        qSnap = await tx.get(questionRef);
+        const q = qSnap.exists ? qSnap.data() || {} : {};
+        const isAuthor = q.authorAuthUid === auth.uid || ids.includes(q.authorId);
+        if (isAuthor) {
+          escrowRef = db.collection("points_escrow").doc(`${userRef.id}__${ans.questionId}`);
+          const escrowSnap = await tx.get(escrowRef);
+          const qWithheld = Number(q.withheldBounty ?? q.bounty) || 0;
+          escrowAvailable = escrowSnap.exists ? Number(escrowSnap.get("remaining")) || 0 : Math.min(qWithheld, withheld0);
+          offset = Math.min(price, qWithheld, withheld0, escrowAvailable);
+        }
+      }
+      pay = price - offset;
+      if (balance0 < pay) throw new PointsError(`\u9EDE\u6578\u9918\u984D\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance0} \u9EDE\uFF0C\u9700 ${pay} \u9EDE\uFF09`, 402);
+    }
+    const balance = balance0 - pay;
+    const withheld = withheld0 - offset;
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    if (pay > 0 || offset > 0) tx.update(userRef, { balance, withheldPoints: withheld });
+    if (offset > 0 && questionRef && qSnap?.exists) {
+      const q = qSnap.data() || {};
+      tx.update(questionRef, { withheldBounty: Math.max(0, (Number(q.withheldBounty ?? q.bounty) || 0) - offset) });
+      tx.set(
+        escrowRef,
+        {
+          payerId: userRef.id,
+          refId: ans.questionId,
+          remaining: escrowAvailable - offset,
+          status: escrowAvailable - offset <= 0 ? "released" : "held",
+          updatedAt: now
+        },
+        { merge: true }
+      );
+    }
+    tx.update(answerRef, { unlockedByUserIds: Array.from(/* @__PURE__ */ new Set([...already, userRef.id])) });
+    const earned = pay + offset;
+    if (earned > 0 && solverRef && solverSnap?.exists && solverRef.id !== userRef.id) {
+      const after = (Number(solverSnap.get("bountyReceivablesPoints")) || 0) + earned;
+      tx.update(solverRef, { bountyReceivablesPoints: after });
+      tx.set(db.collection("points_ledger").doc(), {
+        userId: solverRef.id,
+        op: "earn",
+        source: "unlock",
+        receivableDelta: earned,
+        receivableAfter: after,
+        refId: answerId,
+        fromUserId: userRef.id,
+        createdAt: now
+      });
+    }
+    tx.set(db.collection("points_ledger").doc(), {
+      userId: userRef.id,
+      op: "unlock_answer",
+      refId: answerId,
+      paidMode,
+      price,
+      delta: -pay,
+      withheldDelta: -offset,
+      balanceAfter: balance,
+      withheldAfter: withheld,
+      createdAt: now
+    });
+    return { userId: userRef.id, balance, withheldPoints: withheld, unlocked: true };
+  });
+}
+async function findSolverUserRef(db, ans, tx) {
+  const getDoc2 = (ref) => tx ? tx.get(ref) : ref.get();
+  if (ans?.solverId && !String(ans.solverId).includes("/")) {
+    const ref = db.collection("users").doc(String(ans.solverId));
+    const snap = await getDoc2(ref);
+    if (snap.exists) return ref;
+  }
+  if (ans?.solverAuthUid) {
+    const direct = db.collection("users").doc(String(ans.solverAuthUid));
+    const snap = await getDoc2(direct);
+    if (snap.exists) return direct;
+    const q = await db.collection("users").where("authUid", "==", String(ans.solverAuthUid)).limit(1).get();
+    if (!q.empty) return q.docs[0].ref;
+  }
+  return null;
+}
+async function loadFeeRateResolver(db) {
+  let custom = null;
+  try {
+    const g = await db.collection("platform_settings").doc("global").get();
+    custom = g.exists ? (g.data() || {}).plans : null;
+  } catch {
+  }
+  return (tier) => {
+    const fromCustom = custom && !Array.isArray(custom) ? custom[tier]?.platformFeeRate : Array.isArray(custom) ? custom.find((p) => p?.id === tier)?.platformFeeRate : void 0;
+    const base3 = SUBSCRIPTION_PLANS[tier]?.platformFeeRate ?? SUBSCRIPTION_PLANS.free.platformFeeRate;
+    const r2 = typeof fromCustom === "number" ? fromCustom : base3;
+    return Math.max(-0.2, Math.min(0.5, Number(r2) || 0));
+  };
+}
+async function grantCompetitionRewardPoints(g) {
+  const { db } = await getAdminDb();
+  const amount = cleanAmount(g.amount);
+  const userRef = await findUserDocByAuth({ uid: g.userId }, { db });
+  if (!userRef) return { granted: false, reason: "no_user" };
+  const key = createHash2("sha256").update(`competition-reward:${g.grantId}`).digest("hex").slice(0, 40);
+  const ledgerRef = db.collection("points_ledger").doc(`competition_reward_${key}`);
+  return db.runTransaction(async (tx) => {
+    const [u, prior] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
+    if (prior.exists) return { granted: false, reason: "already", userDocId: userRef.id };
+    if (!u.exists) return { granted: false, reason: "no_user" };
+    const balance = Number(u.get("balance")) || 0;
+    const next = balance + amount;
+    tx.update(userRef, { balance: next });
+    tx.create(ledgerRef, {
+      userId: userRef.id,
+      op: "earn",
+      source: "competition_reward",
+      rewardKind: g.rewardKind,
+      grantId: g.grantId,
+      delta: amount,
+      balanceAfter: next,
+      note: g.note,
+      expiresAt: g.expiresAt,
+      withdrawable: false,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return { granted: true, userDocId: userRef.id, balanceAfter: next };
+  });
+}
+
+// server/competitionRewards.ts
+var POINTS = {
+  champion: { points: 8e3, days: 180, label: "\u51A0\u8ECD" },
+  runner_up: { points: 3200, days: 180, label: "\u4E9E\u8ECD" },
+  third: { points: 1600, days: 180, label: "\u5B63\u8ECD" },
+  pain_point_adoption_top3: { points: 1200, days: 60, label: "\u75DB\u9EDE\u63A1\u7528\u734E\uFF08\u524D\u4E09\u540D\u63A1\u7528\uFF09" },
+  pain_point_adoption_top10: { points: 400, days: 60, label: "\u75DB\u9EDE\u63A1\u7528\u734E\uFF08\u524D 4\uFF5E10 \u540D\u63A1\u7528\uFF09" },
+  pain_point_submit: { points: 200, days: 60, label: "\u75DB\u9EDE\u63D0\u51FA\u734E" },
+  ambassador: { points: 300, days: 60, label: "\u63A8\u5EE3\u5927\u4F7F\u63A8\u85A6\u734E\u52F5" }
+};
+function rewardsOpenNow(state) {
+  return Boolean(state.released) && Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime();
+}
+async function fsOrThrow() {
+  const svc = await getServiceFirestore();
+  if (!svc) throw new Error("\u4F3A\u670D\u5668\u6C92\u6709\u7BA1\u7406\u6B0A\u9650\uFF08FIREBASE_SERVICE_ACCOUNT\uFF09\uFF0C\u7121\u6CD5\u767C\u653E\u9EDE\u6578");
+  return svc.fs;
+}
+async function computeRewardGrants(certs) {
+  const all = certs || await computeAllCertificates();
+  const grants = [];
+  for (const c of all) {
+    if (c.kind !== "award" || !c.awardKey) continue;
+    const meta2 = POINTS[c.awardKey];
+    if (!meta2) continue;
+    grants.push({
+      grantId: `cert:${c.certNo}`,
+      userId: c.userId,
+      recipientName: c.recipientName,
+      kindLabel: meta2.label,
+      rewardKind: c.awardKey,
+      points: meta2.points,
+      expiresDays: meta2.days,
+      detail: c.proposalTitle,
+      certNo: c.certNo
+    });
+  }
+  try {
+    const fs5 = await fsOrThrow();
+    const [refSnap, acctSnap, propSnap] = await Promise.all([
+      fs5.collection("competition_ambassador_referrals").get(),
+      fs5.collection("competition_accounts").get(),
+      fs5.collection("competition_proposals").get()
+    ]);
+    const ownerByCode = /* @__PURE__ */ new Map();
+    acctSnap.forEach((d) => {
+      const a = d.data() || {};
+      const code = String(a.referralCode || "").trim().toUpperCase();
+      if (code) ownerByCode.set(code, { userId: String(a.userId || d.id), name: a.displayName || a.name });
+    });
+    const propById = /* @__PURE__ */ new Map();
+    propSnap.forEach((d) => propById.set(String(d.data()?.id || d.id), d.data()));
+    const nameByUser = new Map(all.map((c) => [c.userId, c.recipientName]));
+    const seen = /* @__PURE__ */ new Set();
+    refSnap.forEach((d) => {
+      const r2 = d.data() || {};
+      const owner = ownerByCode.get(String(r2.ambassadorCode || "").trim().toUpperCase());
+      const prop = propById.get(String(r2.proposalId || ""));
+      if (!owner || !prop || prop.status !== "approved") return;
+      if (owner.userId === prop.authorId) return;
+      const dedupe = `${owner.userId}:${r2.proposalId}`;
+      if (seen.has(dedupe)) return;
+      seen.add(dedupe);
+      grants.push({
+        grantId: `ambassador:${dedupe}`,
+        userId: owner.userId,
+        recipientName: nameByUser.get(owner.userId) || owner.name || "\u63A8\u5EE3\u5927\u4F7F",
+        kindLabel: POINTS.ambassador.label,
+        rewardKind: "ambassador",
+        points: POINTS.ambassador.points,
+        expiresDays: POINTS.ambassador.days,
+        detail: `\u63A8\u85A6\u63D0\u6848\uFF1A${prop.title || r2.proposalId}`
+      });
+    });
+  } catch (e2) {
+    console.warn("[competitionRewards] ambassador referrals skipped:", e2?.message);
+  }
+  return grants;
+}
+async function attachGrantStatus(grants) {
+  try {
+    const fs5 = await fsOrThrow();
+    const snap = await fs5.collection("competition_reward_grants").get();
+    const byId = /* @__PURE__ */ new Map();
+    snap.forEach((d) => byId.set(String(d.data()?.grantId || ""), d.data()));
+    return grants.map((g) => {
+      const s2 = byId.get(g.grantId);
+      return s2 ? { ...g, status: s2.status, grantedAt: s2.grantedAt, error: s2.error } : { ...g, status: "pending" };
+    });
+  } catch {
+    return grants.map((g) => ({ ...g, status: "pending" }));
+  }
+}
+var running = null;
+var lastAutoRun = 0;
+async function distributeCompetitionRewards(trigger) {
+  const state = await getCertificateReleaseState();
+  if (!rewardsOpenNow(state)) return { granted: 0, already: 0, noUser: 0, failed: 0, skipped: "\u5C1A\u672A\u78BA\u8A8D\u540D\u6B21\u6216\u672A\u5230\u516C\u5E03\u6642\u9593" };
+  if (running) return running;
+  running = (async () => {
+    const fs5 = await fsOrThrow();
+    const grants = await computeRewardGrants();
+    let granted = 0, already = 0, noUser = 0, failed = 0;
+    const openMs = Math.max(new Date(CERTIFICATE_OPEN_AT).getTime(), state.releasedAt ? new Date(state.releasedAt).getTime() : 0);
+    for (const g of grants) {
+      const docId = Buffer.from(g.grantId).toString("base64url").slice(0, 300);
+      const ref = fs5.collection("competition_reward_grants").doc(docId);
+      try {
+        const prev = await ref.get();
+        if (prev.exists && prev.data()?.status === "granted") {
+          already++;
+          continue;
+        }
+        const expiresAt = new Date(openMs + g.expiresDays * 864e5).toISOString();
+        const r2 = await grantCompetitionRewardPoints({
+          grantId: g.grantId,
+          userId: g.userId,
+          amount: g.points,
+          rewardKind: g.rewardKind,
+          note: `\u5275\u661F\u5B63 2026 ${g.kindLabel}\uFF1A${g.points.toLocaleString()} \u9EDE\uFF08\u6548\u671F ${g.expiresDays} \u65E5\uFF09${g.detail ? "\uFF5C" + g.detail : ""}`,
+          expiresAt
+        });
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        if (r2.granted || r2.reason === "already") {
+          r2.granted ? granted++ : already++;
+          await ref.set({ grantId: g.grantId, userId: g.userId, userDocId: r2.userDocId || null, rewardKind: g.rewardKind, points: g.points, expiresAt, status: "granted", grantedAt: now, trigger }, { merge: true });
+        } else {
+          noUser++;
+          await ref.set({ grantId: g.grantId, userId: g.userId, rewardKind: g.rewardKind, points: g.points, status: "no_user", checkedAt: now, trigger }, { merge: true });
+        }
+      } catch (e2) {
+        failed++;
+        try {
+          await ref.set({ grantId: g.grantId, userId: g.userId, rewardKind: g.rewardKind, points: g.points, status: "failed", error: String(e2?.message || e2), checkedAt: (/* @__PURE__ */ new Date()).toISOString(), trigger }, { merge: true });
+        } catch {
+        }
+      }
+    }
+    try {
+      await fs5.collection("competition_settings").doc("certificates").set(
+        { rewardsLastRunAt: (/* @__PURE__ */ new Date()).toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger } },
+        { merge: true }
+      );
+    } catch {
+    }
+    return { granted, already, noUser, failed };
+  })();
+  try {
+    return await running;
+  } finally {
+    running = null;
+  }
+}
+async function maybeAutoDistributeRewards(trigger = "auto") {
+  const now = Date.now();
+  if (now < new Date(CERTIFICATE_OPEN_AT).getTime()) return;
+  if (now - lastAutoRun < 5 * 60 * 1e3) return;
+  lastAutoRun = now;
+  try {
+    const state = await getCertificateReleaseState();
+    if (!rewardsOpenNow(state)) return;
+    const fs5 = await fsOrThrow();
+    const snap = await fs5.collection("competition_settings").doc("certificates").get();
+    const d = snap.exists ? snap.data() : {};
+    const last = d?.rewardsLastResult;
+    const doneAfterRelease = d?.rewardsLastRunAt && state.releasedAt && d.rewardsLastRunAt > state.releasedAt;
+    if (doneAfterRelease && last && !last.failed && !last.noUser && (d.rewardsLastRunAt || "") > (d.rewardsInvalidatedAt || "")) return;
+    await distributeCompetitionRewards(trigger);
+  } catch (e2) {
+    console.warn("[competitionRewards] auto distribute failed:", e2?.message);
+  }
+}
+
 // server/competitionRoutes.ts
 var router = (0, import_express.Router)();
 function adminDenyDetail(u) {
@@ -171993,6 +172835,7 @@ router.get("/certificates/me", async (req, res) => {
   try {
     const authUser = await verifyAuthToken(req.headers.authorization);
     if (!authUser) return res.status(401).json({ success: false, error: "\u8ACB\u5148\u767B\u5165" });
+    await maybeAutoDistributeRewards("member");
     const result = await getMyCertificates(authUser.uid);
     res.set("Cache-Control", "private, no-store");
     res.json({ success: true, ...result });
@@ -172026,9 +172869,11 @@ router.get("/admin/certificates", async (req, res) => {
   try {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
+    await maybeAutoDistributeRewards("admin");
     const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
+    const rewards = await attachGrantStatus(await computeRewardGrants(certificates));
     res.set("Cache-Control", "private, no-store");
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -172039,7 +172884,37 @@ router.post("/admin/certificates/release", async (req, res) => {
     if (!admin) return;
     const released = Boolean(req.body?.released);
     const release = await setCertificateReleaseState(admin.uid, released);
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT });
+    let distribution = null;
+    if (released) {
+      try {
+        distribution = await distributeCompetitionRewards("release");
+      } catch (e2) {
+        distribution = { error: e2?.message || String(e2) };
+      }
+    }
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, distribution });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/distribute", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const distribution = await distributeCompetitionRewards("admin_manual");
+    res.json({ success: true, distribution });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.get("/cron/distribute-rewards", async (req, res) => {
+  try {
+    const secret = process.env.CRON_SECRET;
+    if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+      return res.status(401).json({ success: false, error: "unauthorized" });
+    }
+    await maybeAutoDistributeRewards("cron");
+    res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -172759,642 +173634,6 @@ init_app();
 init_firebase_applet_config();
 init_competitionService();
 import { createHash as createHash3 } from "node:crypto";
-
-// server/pointsLedger.ts
-init_app();
-init_firebase_applet_config();
-init_competitionService();
-init_types();
-import { createHash as createHash2 } from "node:crypto";
-var SPEND_PURPOSES = ["tip", "unlock", "promote", "service", "chat_offer", "subscription", "withdraw"];
-var MAX_AMOUNT = 1e7;
-var PointsError = class extends Error {
-  constructor(message2, status = 400) {
-    super(message2);
-    this.status = status;
-  }
-};
-async function getAdminDb() {
-  if (!hasAdminCredentials) throw new PointsError("\u4F3A\u670D\u5668\u5C1A\u672A\u8A2D\u5B9A FIREBASE_SERVICE_ACCOUNT", 503);
-  const { getFirestore: getFirestore3, FieldValue: FieldValue4 } = await Promise.resolve().then(() => (init_firestore(), firestore_exports));
-  const app2 = getApps()[0];
-  const dbId = firebase_applet_config_default.firestoreDatabaseId;
-  return { db: dbId ? getFirestore3(app2, dbId) : getFirestore3(app2), FieldValue: FieldValue4 };
-}
-function cleanAmount(n) {
-  const v = Math.floor(Number(n));
-  if (!Number.isFinite(v) || v <= 0 || v > MAX_AMOUNT) throw new PointsError("\u9EDE\u6578\u6578\u984D\u4E0D\u6B63\u78BA");
-  return v;
-}
-async function findUserDocByAuth(auth, injected) {
-  const { db } = injected || await getAdminDb();
-  const direct = await db.collection("users").doc(auth.uid).get();
-  if (direct.exists) return direct.ref;
-  const byAuth = await db.collection("users").where("authUid", "==", auth.uid).limit(1).get();
-  if (!byAuth.empty) return byAuth.docs[0].ref;
-  if (auth.email && auth.emailVerified) {
-    const email = auth.email.toLowerCase();
-    const byPrivate = await db.collection("user_private").where("email", "==", email).limit(1).get();
-    if (!byPrivate.empty) return db.collection("users").doc(byPrivate.docs[0].id);
-    const byEmail = await db.collection("users").where("email", "==", email).limit(1).get();
-    if (!byEmail.empty) return byEmail.docs[0].ref;
-  }
-  return null;
-}
-async function applyPointsOp(auth, input) {
-  const { db, FieldValue: FieldValue4 } = await getAdminDb();
-  const isAdmin = await isVerifiedAdmin(auth.uid);
-  return applyPointsOpWith({ db, FieldValue: FieldValue4, isAdmin }, auth, input);
-}
-async function grantSignupBonus(auth) {
-  const { db } = await getAdminDb();
-  const userRef = await findUserDocByAuth(auth, { db });
-  if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u7A0D\u5F8C\u91CD\u65B0\u6574\u7406", 404);
-  const userSnap = await userRef.get();
-  const createdAtMs = userSnap.createTime?.toMillis?.();
-  if (!userSnap.exists || !createdAtMs || Date.now() - createdAtMs > 24 * 60 * 60 * 1e3) {
-    throw new PointsError("\u6B64\u8A3B\u518A\u734E\u52F5\u50C5\u63D0\u4F9B\u65B0\u8A3B\u518A\u6703\u54E1\u9818\u53D6", 403);
-  }
-  const bonusId = createHash2("sha256").update(`signup-platform-points:${userRef.id}`).digest("hex");
-  const ledgerRef = db.collection("points_ledger").doc(`signup_bonus_${bonusId}`);
-  return db.runTransaction(async (tx) => {
-    const [freshUser, priorBonus] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
-    if (!freshUser.exists) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599", 404);
-    const balance = Number(freshUser.get("balance")) || 0;
-    if (priorBonus.exists) return { userId: userRef.id, balance, granted: false };
-    const next = balance + 100;
-    tx.update(userRef, { balance: next });
-    tx.create(ledgerRef, {
-      userId: userRef.id,
-      op: "earn",
-      source: "signup_bonus",
-      delta: 100,
-      balanceAfter: next,
-      note: "\u65B0\u8A3B\u518A\u5E73\u53F0\u9EDE\u734E\u52F5 100 \u9EDE",
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return { userId: userRef.id, balance: next, granted: true };
-  });
-}
-async function grantFirstPostBonus(auth) {
-  const { db } = await getAdminDb();
-  const userRef = await findUserDocByAuth(auth, { db });
-  if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u7A0D\u5F8C\u91CD\u65B0\u6574\u7406", 404);
-  const bonusId = createHash2("sha256").update(`first-post-bonus:${userRef.id}`).digest("hex");
-  const ledgerRef = db.collection("points_ledger").doc(`first_post_bonus_${bonusId}`);
-  return db.runTransaction(async (tx) => {
-    const [freshUser, priorBonus] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
-    if (!freshUser.exists) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599", 404);
-    const balance = Number(freshUser.get("balance")) || 0;
-    if (priorBonus.exists || freshUser.get("hasReceivedFirstPostBonus")) {
-      return { userId: userRef.id, balance, granted: false };
-    }
-    const next = balance + 200;
-    tx.update(userRef, { balance: next, hasReceivedFirstPostBonus: true });
-    tx.create(ledgerRef, {
-      userId: userRef.id,
-      op: "earn",
-      source: "first_post_bonus",
-      delta: 200,
-      balanceAfter: next,
-      note: "\u9996\u6B21\u767C\u6587\u734E\u52F5\u8D08\u9001 200 \u5E73\u53F0\u9EDE",
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return { userId: userRef.id, balance: next, granted: true };
-  });
-}
-async function spendProjectPlanExport(auth, input) {
-  const { db } = await getAdminDb();
-  const userRef = await findUserDocByAuth(auth, { db });
-  if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165", 404);
-  const key = createHash2("sha256").update(`${userRef.id}:${input.projectId}:${input.requestId}`).digest("hex");
-  const ledgerRef = db.collection("points_ledger").doc(`project_plan_${key}`);
-  return db.runTransaction(async (tx) => {
-    const [userSnap, prior] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
-    if (!userSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599", 404);
-    if (prior.exists) throw new PointsError("\u9019\u6B21\u532F\u51FA\u8ACB\u6C42\u5DF2\u8655\u7406\uFF0C\u8ACB\u91CD\u65B0\u64CD\u4F5C", 409);
-    const balance = Number(userSnap.get("balance")) || 0;
-    if (balance < 50) throw new PointsError(`\u5E73\u53F0\u9EDE\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance} \u9EDE\uFF0C\u532F\u51FA\u9700 50 \u9EDE\uFF09`, 402);
-    const next = balance - 50;
-    tx.update(userRef, { balance: next });
-    tx.create(ledgerRef, {
-      userId: userRef.id,
-      op: "spend",
-      purpose: "project_plan_export",
-      projectId: input.projectId,
-      requestId: input.requestId,
-      delta: -50,
-      balanceAfter: next,
-      status: "processing",
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return { userId: userRef.id, balance: next, ledgerId: ledgerRef.id };
-  });
-}
-async function refundProjectPlanExport(ledgerId) {
-  const { db } = await getAdminDb();
-  const ledgerRef = db.collection("points_ledger").doc(ledgerId);
-  return db.runTransaction(async (tx) => {
-    const ledgerSnap = await tx.get(ledgerRef);
-    if (!ledgerSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u532F\u51FA\u6263\u9EDE\u7D00\u9304", 404);
-    const ledger = ledgerSnap.data() || {};
-    if (ledger.status === "refunded") return { refunded: false, balance: Number(ledger.refundBalanceAfter) || 0 };
-    if (ledger.status !== "processing") throw new PointsError("\u532F\u51FA\u6263\u9EDE\u7D00\u9304\u72C0\u614B\u4E0D\u6B63\u78BA", 409);
-    const userRef = db.collection("users").doc(String(ledger.userId || ""));
-    const userSnap = await tx.get(userRef);
-    if (!userSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u6703\u54E1\u8CC7\u6599\uFF0C\u7121\u6CD5\u9000\u9084\u9EDE\u6578", 404);
-    const next = (Number(userSnap.get("balance")) || 0) + 50;
-    tx.update(userRef, { balance: next });
-    tx.update(ledgerRef, { status: "refunded", refundedAt: (/* @__PURE__ */ new Date()).toISOString(), refundBalanceAfter: next });
-    const refundRef = db.collection("points_ledger").doc();
-    tx.create(refundRef, {
-      userId: userRef.id,
-      op: "earn",
-      source: "project_plan_export_refund",
-      refId: ledgerRef.id,
-      delta: 50,
-      balanceAfter: next,
-      note: "\u4F01\u5283\u66F8\u751F\u6210\u5931\u6557\u9000\u9084\u5E73\u53F0\u9EDE",
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return { refunded: true, balance: next };
-  });
-}
-async function completeProjectPlanExport(ledgerId) {
-  const { db } = await getAdminDb();
-  await db.collection("points_ledger").doc(ledgerId).update({ status: "completed", completedAt: (/* @__PURE__ */ new Date()).toISOString() });
-}
-async function applyPointsOpWith(deps, auth, input) {
-  const { db, FieldValue: FieldValue4, isAdmin } = deps;
-  if (input.op === "admin_adjust") {
-    if (!isAdmin) throw new PointsError("\u50C5\u9650\u7BA1\u7406\u54E1", 403);
-    const delta = Math.trunc(Number(input.delta));
-    if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > MAX_AMOUNT) throw new PointsError("\u8ABF\u6574\u6578\u984D\u4E0D\u6B63\u78BA");
-    const ref = db.collection("users").doc(String(input.userId || ""));
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists) throw new PointsError("\u627E\u4E0D\u5230\u6703\u54E1", 404);
-      const balance = Number(snap.get("balance")) || 0;
-      const next = balance + delta;
-      if (next < 0) throw new PointsError("\u8ABF\u6574\u5F8C\u9918\u984D\u4E0D\u53EF\u70BA\u8CA0\u6578");
-      tx.update(ref, { balance: next });
-      tx.set(db.collection("points_ledger").doc(), {
-        userId: ref.id,
-        op: "admin_adjust",
-        delta,
-        balanceAfter: next,
-        byAuthUid: auth.uid,
-        note: String(input.note || "").slice(0, 200),
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-      return { userId: ref.id, balance: next, withheldPoints: Number(snap.get("withheldPoints")) || 0 };
-    });
-  }
-  const userRef = await findUserDocByAuth(auth, { db });
-  if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165", 404);
-  if (input.op === "spend") {
-    const amount = cleanAmount(input.amount);
-    if (!SPEND_PURPOSES.includes(input.purpose)) throw new PointsError("\u7528\u9014\u4E0D\u6B63\u78BA");
-    const creditsPayee = input.purpose === "tip" || input.purpose === "chat_offer";
-    const toRef = input.toUserId && creditsPayee ? db.collection("users").doc(String(input.toUserId)) : null;
-    if (toRef && toRef.id === userRef.id) throw new PointsError("\u7121\u6CD5\u6253\u8CDE\u7D66\u81EA\u5DF1");
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      const toSnap = toRef ? await tx.get(toRef) : null;
-      const balance = Number(snap.get("balance")) || 0;
-      if (balance < amount) throw new PointsError(`\u9EDE\u6578\u9918\u984D\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance} \u9EDE\uFF0C\u9700 ${amount} \u9EDE\uFF09`, 402);
-      const next = balance - amount;
-      tx.update(userRef, { balance: next });
-      if (toRef && toSnap?.exists) {
-        if (input.purpose === "tip") {
-          tx.update(toRef, {
-            tipReceivablesPoints: FieldValue4.increment(amount),
-            thisWeekTipPoints: FieldValue4.increment(amount)
-          });
-        } else {
-          tx.update(toRef, { bountyReceivablesPoints: FieldValue4.increment(amount) });
-        }
-      }
-      tx.set(db.collection("points_ledger").doc(), {
-        userId: userRef.id,
-        op: "spend",
-        purpose: input.purpose,
-        delta: -amount,
-        balanceAfter: next,
-        refId: input.refId || null,
-        toUserId: toRef?.id || null,
-        note: String(input.note || "").slice(0, 200),
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-      return { userId: userRef.id, balance: next, withheldPoints: Number(snap.get("withheldPoints")) || 0 };
-    });
-  }
-  if (input.op === "unlock_answer") {
-    return unlockAnswerTx(db, userRef, auth, input);
-  }
-  if (input.op === "payout_request") {
-    const amount = cleanAmount(input.amount);
-    if (amount < 100) throw new PointsError("\u55AE\u6B21\u64A5\u6B3E\u7533\u8ACB\u6700\u4F4E 100 \u9EDE");
-    const source = input.source === "earnings" || input.source === "combined" ? input.source : "tips";
-    const feeRateOf = await loadFeeRateResolver(db);
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      const tips = Number(snap.get("tipReceivablesPoints")) || 0;
-      const earnings = Number(snap.get("bountyReceivablesPoints")) || 0;
-      let fromEarnings = 0;
-      let fromTips = 0;
-      if (source === "tips") fromTips = amount;
-      else if (source === "earnings") fromEarnings = amount;
-      else {
-        fromEarnings = Math.min(earnings, amount);
-        fromTips = amount - fromEarnings;
-      }
-      if (fromTips > tips || fromEarnings > earnings) {
-        throw new PointsError(`\u53EF\u64A5\u6B3E\u9EDE\u6578\u4E0D\u8DB3\uFF08\u6253\u8CDE ${tips} \u9EDE\u3001\u65B9\u6848\u8207\u61F8\u8CDE\u6536\u5165 ${earnings} \u9EDE\uFF09`, 402);
-      }
-      const nextTips = tips - fromTips;
-      const nextEarnings = earnings - fromEarnings;
-      const feeRate = feeRateOf(String(snap.get("subscriptionTier") || "free"));
-      const fee = feeRate > 0 ? Math.round(amount * feeRate) : 0;
-      const bonus = feeRate < 0 ? Math.round(amount * Math.abs(feeRate)) : 0;
-      const net2 = amount - fee + bonus;
-      tx.update(userRef, { tipReceivablesPoints: nextTips, bountyReceivablesPoints: nextEarnings });
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      tx.set(db.collection("payout_requests").doc(), {
-        userId: userRef.id,
-        byAuthUid: auth.uid,
-        amount,
-        fromTips,
-        fromEarnings,
-        feeRate,
-        fee,
-        bonus,
-        netAmount: net2,
-        status: "pending",
-        note: String(input.note || "").slice(0, 300),
-        createdAt: now
-      });
-      tx.set(db.collection("points_ledger").doc(), {
-        userId: userRef.id,
-        op: "payout_request",
-        delta: 0,
-        receivableDelta: -amount,
-        tipsAfter: nextTips,
-        earningsAfter: nextEarnings,
-        netAmount: net2,
-        note: String(input.note || "").slice(0, 200),
-        createdAt: now
-      });
-      return {
-        userId: userRef.id,
-        balance: Number(snap.get("balance")) || 0,
-        withheldPoints: Number(snap.get("withheldPoints")) || 0,
-        tipReceivablesPoints: nextTips,
-        bountyReceivablesPoints: nextEarnings,
-        netAmount: net2
-      };
-    });
-  }
-  if (input.op === "escrow_hold") {
-    const amount = cleanAmount(input.amount);
-    const refId = String(input.refId || "").slice(0, 120);
-    if (!refId) throw new PointsError("\u7F3A\u5C11\u9810\u6263\u9805\u76EE");
-    const escrowRef = db.collection("points_escrow").doc(`${userRef.id}__${refId}`);
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      const escrowSnap = await tx.get(escrowRef);
-      const balance = Number(snap.get("balance")) || 0;
-      if (balance < amount) throw new PointsError(`\u9EDE\u6578\u9918\u984D\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance} \u9EDE\uFF0C\u9700 ${amount} \u9EDE\uFF09`, 402);
-      const next = balance - amount;
-      const withheld = (Number(snap.get("withheldPoints")) || 0) + amount;
-      tx.update(userRef, { balance: next, withheldPoints: withheld });
-      const prevRemaining = escrowSnap.exists ? Number(escrowSnap.get("remaining")) || 0 : 0;
-      tx.set(
-        escrowRef,
-        {
-          payerId: userRef.id,
-          refId,
-          amount: (escrowSnap.exists ? Number(escrowSnap.get("amount")) || 0 : 0) + amount,
-          remaining: prevRemaining + amount,
-          status: "held",
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-          ...escrowSnap.exists ? {} : { createdAt: (/* @__PURE__ */ new Date()).toISOString() }
-        },
-        { merge: true }
-      );
-      tx.set(db.collection("points_ledger").doc(), {
-        userId: userRef.id,
-        op: "escrow_hold",
-        delta: -amount,
-        balanceAfter: next,
-        withheldAfter: withheld,
-        refId,
-        note: String(input.note || "").slice(0, 200),
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-      return { userId: userRef.id, balance: next, withheldPoints: withheld };
-    });
-  }
-  if (input.op === "escrow_release") {
-    const amount = cleanAmount(input.amount);
-    const refId = String(input.refId || "").slice(0, 120);
-    if (!refId) throw new PointsError("\u7F3A\u5C11\u9810\u6263\u9805\u76EE");
-    if (input.mode !== "refund" && input.mode !== "payout") throw new PointsError("\u91CB\u653E\u65B9\u5F0F\u4E0D\u6B63\u78BA");
-    const payerRef = isAdmin && input.payerUserId ? db.collection("users").doc(String(input.payerUserId)) : userRef;
-    const escrowRef = db.collection("points_escrow").doc(`${payerRef.id}__${refId}`);
-    const questionRef = db.collection("questions").doc(refId);
-    let payeeRef = null;
-    if (input.mode === "payout" && input.toAnswerId) {
-      const ansId = String(input.toAnswerId).slice(0, 160);
-      const aSnap = await db.collection("answers").doc(ansId).get();
-      if (!aSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u8981\u64A5\u4ED8\u7684\u89E3\u7B54", 404);
-      const ans = aSnap.data() || {};
-      if (ans.questionId !== refId && !refId.startsWith(`${ansId}#`)) throw new PointsError("\u89E3\u7B54\u8207\u9810\u6263\u9805\u76EE\u4E0D\u7B26");
-      payeeRef = await findSolverUserRef(db, ans);
-      if (!payeeRef) throw new PointsError("\u627E\u4E0D\u5230\u89E3\u7B54\u8005\u7684\u6703\u54E1\u8CC7\u6599", 404);
-      if (payeeRef.id === payerRef.id) throw new PointsError("\u4E0D\u80FD\u64A5\u4ED8\u7D66\u81EA\u5DF1");
-    }
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(payerRef);
-      if (!snap.exists) throw new PointsError("\u627E\u4E0D\u5230\u4ED8\u6B3E\u6703\u54E1", 404);
-      const payeeSnap = payeeRef ? await tx.get(payeeRef) : null;
-      const escrowSnap = await tx.get(escrowRef);
-      let available;
-      if (escrowSnap.exists) {
-        available = Number(escrowSnap.get("remaining")) || 0;
-      } else {
-        const qSnap = await tx.get(questionRef);
-        const isAuthor = qSnap.exists && qSnap.get("authorId") === payerRef.id;
-        if (!isAuthor && !isAdmin) throw new PointsError("\u627E\u4E0D\u5230\u9019\u7B46\u9810\u6263\u7D00\u9304", 404);
-        available = Math.min(
-          Number(snap.get("withheldPoints")) || 0,
-          qSnap.exists ? Number(qSnap.get("withheldBounty") ?? qSnap.get("bounty")) || 0 : 0
-        );
-      }
-      if (amount > available) throw new PointsError(`\u53EF\u91CB\u653E\u7684\u9810\u6263\u53EA\u5269 ${available} \u9EDE`);
-      const withheld = Math.max(0, (Number(snap.get("withheldPoints")) || 0) - amount);
-      const balance = (Number(snap.get("balance")) || 0) + (input.mode === "refund" ? amount : 0);
-      tx.update(payerRef, { withheldPoints: withheld, balance });
-      if (payeeRef && payeeSnap?.exists) {
-        const earned = (Number(payeeSnap.get("bountyReceivablesPoints")) || 0) + amount;
-        tx.update(payeeRef, { bountyReceivablesPoints: earned });
-        tx.set(db.collection("points_ledger").doc(), {
-          userId: payeeRef.id,
-          op: "earn",
-          source: refId.includes("#phase") ? "phase" : "bounty",
-          receivableDelta: amount,
-          receivableAfter: earned,
-          refId,
-          fromUserId: payerRef.id,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      }
-      tx.set(
-        escrowRef,
-        {
-          payerId: payerRef.id,
-          refId,
-          remaining: available - amount,
-          status: available - amount <= 0 ? "released" : "held",
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        },
-        { merge: true }
-      );
-      tx.set(db.collection("points_ledger").doc(), {
-        userId: payerRef.id,
-        op: "escrow_release",
-        mode: input.mode,
-        delta: input.mode === "refund" ? amount : 0,
-        balanceAfter: balance,
-        withheldAfter: withheld,
-        refId,
-        byAuthUid: auth.uid,
-        note: String(input.note || "").slice(0, 200),
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-      return { userId: payerRef.id, balance, withheldPoints: withheld, paidToUserId: payeeRef?.id || null };
-    });
-  }
-  if (input.op === "subscribe") {
-    const plan = SUBSCRIPTION_PLANS[String(input.tier)];
-    if (!plan || input.tier === "free") throw new PointsError("\u7121\u6548\u7684\u65B9\u6848");
-    const cycle = plan.billingCycles.find((c) => c.cycle === input.cycle) || plan.billingCycles[0];
-    const price = Math.max(0, Math.floor(Number(cycle.price) || 0));
-    const months = Math.max(1, Number(cycle.durationMonths) || 1);
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      const currentTier = snap.get("subscriptionTier") || "free";
-      const expiresAt = Date.parse(snap.get("subscriptionExpiresAt") || "") || 0;
-      if (currentTier !== "free" && expiresAt > Date.now()) {
-        throw new PointsError("\u76EE\u524D\u65B9\u6848\u5C1A\u672A\u5230\u671F\uFF0C\u8B8A\u66F4\u65B9\u6848\u5C07\u65BC\u4E0B\u500B\u671F\u9593\u751F\u6548");
-      }
-      const balance = Number(snap.get("balance")) || 0;
-      if (balance < price) throw new PointsError(`\u9EDE\u6578\u9918\u984D\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance} \u9EDE\uFF0C\u9700 ${price} \u9EDE\uFF09`, 402);
-      const next = balance - price;
-      const expiry = /* @__PURE__ */ new Date();
-      expiry.setMonth(expiry.getMonth() + months);
-      const expiryStr = expiry.toISOString().split("T")[0];
-      tx.update(userRef, {
-        balance: next,
-        subscriptionTier: input.tier,
-        subscriptionExpiresAt: expiryStr,
-        nextSubscriptionTier: FieldValue4.delete(),
-        nextSubscriptionCycle: FieldValue4.delete(),
-        nextSubscriptionEffectiveAt: FieldValue4.delete()
-      });
-      tx.set(db.collection("points_ledger").doc(), {
-        userId: userRef.id,
-        op: "subscribe",
-        tier: input.tier,
-        cycle: cycle.cycle,
-        delta: -price,
-        balanceAfter: next,
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-      return { userId: userRef.id, balance: next, withheldPoints: Number(snap.get("withheldPoints")) || 0, subscriptionTier: input.tier, subscriptionExpiresAt: expiryStr };
-    });
-  }
-  throw new PointsError("\u4E0D\u652F\u63F4\u7684\u64CD\u4F5C");
-}
-async function processSubscriptionExpiry() {
-  const { db, FieldValue: FieldValue4 } = await getAdminDb();
-  const today = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
-  const snap = await db.collection("users").where("subscriptionExpiresAt", "<", today).limit(200).get();
-  let renewed = 0;
-  let downgraded = 0;
-  for (const d of snap.docs) {
-    const u = d.data();
-    if (!u.subscriptionTier || u.subscriptionTier === "free") continue;
-    await db.runTransaction(async (tx) => {
-      const fresh = await tx.get(d.ref);
-      const data = fresh.data() || {};
-      const target = data.nextSubscriptionTier || null;
-      const plan = target && target !== "free" ? SUBSCRIPTION_PLANS[target] : null;
-      const cycle = plan ? plan.billingCycles.find((c) => c.cycle === data.nextSubscriptionCycle) || plan.billingCycles[0] : null;
-      const price = cycle ? Math.max(0, Math.floor(Number(cycle.price) || 0)) : 0;
-      const balance = Number(data.balance) || 0;
-      const clearNext = {
-        nextSubscriptionTier: FieldValue4.delete(),
-        nextSubscriptionCycle: FieldValue4.delete(),
-        nextSubscriptionEffectiveAt: FieldValue4.delete()
-      };
-      if (plan && balance >= price) {
-        const expiry = /* @__PURE__ */ new Date();
-        expiry.setMonth(expiry.getMonth() + Math.max(1, Number(cycle.durationMonths) || 1));
-        tx.update(d.ref, { balance: balance - price, subscriptionTier: target, subscriptionExpiresAt: expiry.toISOString().split("T")[0], ...clearNext });
-        tx.set(db.collection("points_ledger").doc(), {
-          userId: d.id,
-          op: "subscribe_renew",
-          tier: target,
-          delta: -price,
-          balanceAfter: balance - price,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        renewed++;
-      } else {
-        tx.update(d.ref, { subscriptionTier: "free", ...clearNext });
-        downgraded++;
-      }
-    });
-  }
-  return { renewed, downgraded };
-}
-async function isPaidPlatformMode(db) {
-  try {
-    const snap = await db.collection("platform_settings").doc("global").get();
-    if (!snap.exists) return false;
-    const d = snap.data() || {};
-    return d.isRaceMode === false && d.isNoPaymentMode !== true && d.isDemoMode !== true;
-  } catch {
-    return false;
-  }
-}
-function memberIdsOf(userRef, auth) {
-  return Array.from(new Set([userRef?.id, auth.uid].filter(Boolean)));
-}
-async function unlockAnswerTx(db, userRef, auth, input) {
-  const answerId = String(input.answerId || "").slice(0, 160);
-  if (!answerId || answerId.includes("/")) throw new PointsError("\u7F3A\u5C11\u89E3\u7B54\u7DE8\u865F");
-  const paidMode = await isPaidPlatformMode(db);
-  const answerRef = db.collection("answers").doc(answerId);
-  return db.runTransaction(async (tx) => {
-    const aSnap = await tx.get(answerRef);
-    if (!aSnap.exists) throw new PointsError("\u627E\u4E0D\u5230\u9019\u5247\u89E3\u7B54", 404);
-    const ans = aSnap.data() || {};
-    const userSnap = await tx.get(userRef);
-    const balance0 = Number(userSnap.get("balance")) || 0;
-    const withheld0 = Number(userSnap.get("withheldPoints")) || 0;
-    const ids = memberIdsOf(userRef, auth);
-    const already = Array.isArray(ans.unlockedByUserIds) ? ans.unlockedByUserIds : [];
-    const isSolver = ans.solverAuthUid === auth.uid || ids.includes(ans.solverId);
-    const done = { userId: userRef.id, balance: balance0, withheldPoints: withheld0, unlocked: true };
-    if (isSolver || ids.some((id) => already.includes(id))) return done;
-    const solverRef = paidMode ? await findSolverUserRef(db, ans, tx) : null;
-    const solverSnap = solverRef ? await tx.get(solverRef) : null;
-    const price = Math.max(0, Math.floor(Number(ans.price) || 0));
-    let pay = 0;
-    let offset = 0;
-    let questionRef = null;
-    let qSnap = null;
-    let escrowRef = null;
-    let escrowAvailable = 0;
-    if (paidMode && ans.isPaid !== false && ans.type !== "discussion" && price > 0) {
-      if (input.useWithheldOffset !== false && ans.questionId) {
-        questionRef = db.collection("questions").doc(String(ans.questionId));
-        qSnap = await tx.get(questionRef);
-        const q = qSnap.exists ? qSnap.data() || {} : {};
-        const isAuthor = q.authorAuthUid === auth.uid || ids.includes(q.authorId);
-        if (isAuthor) {
-          escrowRef = db.collection("points_escrow").doc(`${userRef.id}__${ans.questionId}`);
-          const escrowSnap = await tx.get(escrowRef);
-          const qWithheld = Number(q.withheldBounty ?? q.bounty) || 0;
-          escrowAvailable = escrowSnap.exists ? Number(escrowSnap.get("remaining")) || 0 : Math.min(qWithheld, withheld0);
-          offset = Math.min(price, qWithheld, withheld0, escrowAvailable);
-        }
-      }
-      pay = price - offset;
-      if (balance0 < pay) throw new PointsError(`\u9EDE\u6578\u9918\u984D\u4E0D\u8DB3\uFF08\u76EE\u524D ${balance0} \u9EDE\uFF0C\u9700 ${pay} \u9EDE\uFF09`, 402);
-    }
-    const balance = balance0 - pay;
-    const withheld = withheld0 - offset;
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    if (pay > 0 || offset > 0) tx.update(userRef, { balance, withheldPoints: withheld });
-    if (offset > 0 && questionRef && qSnap?.exists) {
-      const q = qSnap.data() || {};
-      tx.update(questionRef, { withheldBounty: Math.max(0, (Number(q.withheldBounty ?? q.bounty) || 0) - offset) });
-      tx.set(
-        escrowRef,
-        {
-          payerId: userRef.id,
-          refId: ans.questionId,
-          remaining: escrowAvailable - offset,
-          status: escrowAvailable - offset <= 0 ? "released" : "held",
-          updatedAt: now
-        },
-        { merge: true }
-      );
-    }
-    tx.update(answerRef, { unlockedByUserIds: Array.from(/* @__PURE__ */ new Set([...already, userRef.id])) });
-    const earned = pay + offset;
-    if (earned > 0 && solverRef && solverSnap?.exists && solverRef.id !== userRef.id) {
-      const after = (Number(solverSnap.get("bountyReceivablesPoints")) || 0) + earned;
-      tx.update(solverRef, { bountyReceivablesPoints: after });
-      tx.set(db.collection("points_ledger").doc(), {
-        userId: solverRef.id,
-        op: "earn",
-        source: "unlock",
-        receivableDelta: earned,
-        receivableAfter: after,
-        refId: answerId,
-        fromUserId: userRef.id,
-        createdAt: now
-      });
-    }
-    tx.set(db.collection("points_ledger").doc(), {
-      userId: userRef.id,
-      op: "unlock_answer",
-      refId: answerId,
-      paidMode,
-      price,
-      delta: -pay,
-      withheldDelta: -offset,
-      balanceAfter: balance,
-      withheldAfter: withheld,
-      createdAt: now
-    });
-    return { userId: userRef.id, balance, withheldPoints: withheld, unlocked: true };
-  });
-}
-async function findSolverUserRef(db, ans, tx) {
-  const getDoc2 = (ref) => tx ? tx.get(ref) : ref.get();
-  if (ans?.solverId && !String(ans.solverId).includes("/")) {
-    const ref = db.collection("users").doc(String(ans.solverId));
-    const snap = await getDoc2(ref);
-    if (snap.exists) return ref;
-  }
-  if (ans?.solverAuthUid) {
-    const direct = db.collection("users").doc(String(ans.solverAuthUid));
-    const snap = await getDoc2(direct);
-    if (snap.exists) return direct;
-    const q = await db.collection("users").where("authUid", "==", String(ans.solverAuthUid)).limit(1).get();
-    if (!q.empty) return q.docs[0].ref;
-  }
-  return null;
-}
-async function loadFeeRateResolver(db) {
-  let custom = null;
-  try {
-    const g = await db.collection("platform_settings").doc("global").get();
-    custom = g.exists ? (g.data() || {}).plans : null;
-  } catch {
-  }
-  return (tier) => {
-    const fromCustom = custom && !Array.isArray(custom) ? custom[tier]?.platformFeeRate : Array.isArray(custom) ? custom.find((p) => p?.id === tier)?.platformFeeRate : void 0;
-    const base3 = SUBSCRIPTION_PLANS[tier]?.platformFeeRate ?? SUBSCRIPTION_PLANS.free.platformFeeRate;
-    const r2 = typeof fromCustom === "number" ? fromCustom : base3;
-    return Math.max(-0.2, Math.min(0.5, Number(r2) || 0));
-  };
-}
 
 // src/data/xpRules.ts
 var XP_TIMEZONE = "Asia/Taipei";
@@ -176170,7 +176409,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "4.9.45";
+var APP_VERSION = "4.9.46";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

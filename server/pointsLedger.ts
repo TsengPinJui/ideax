@@ -714,3 +714,45 @@ async function loadFeeRateResolver(db: any): Promise<(tier: string) => number> {
     return Math.max(-0.2, Math.min(0.5, Number(r) || 0));
   };
 }
+
+/**
+ * 創星季競賽獎勵點數：由伺服器依競賽辦法計算金額後發放（不接受前端傳入金額）。
+ * grantId 作為冪等鍵：同一筆獎勵只會入帳一次。點數不可提現（withdrawable: false），效期記錄於帳本。
+ */
+export async function grantCompetitionRewardPoints(g: {
+  grantId: string;
+  userId: string;
+  amount: number;
+  rewardKind: string;
+  note: string;
+  expiresAt: string;
+}): Promise<{ granted: boolean; reason?: 'already' | 'no_user'; userDocId?: string; balanceAfter?: number }> {
+  const { db } = await getAdminDb();
+  const amount = cleanAmount(g.amount);
+  const userRef = await findUserDocByAuth({ uid: g.userId }, { db });
+  if (!userRef) return { granted: false, reason: 'no_user' };
+  const key = createHash('sha256').update(`competition-reward:${g.grantId}`).digest('hex').slice(0, 40);
+  const ledgerRef = db.collection('points_ledger').doc(`competition_reward_${key}`);
+  return db.runTransaction(async (tx: any) => {
+    const [u, prior] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
+    if (prior.exists) return { granted: false, reason: 'already' as const, userDocId: userRef.id };
+    if (!u.exists) return { granted: false, reason: 'no_user' as const };
+    const balance = Number(u.get('balance')) || 0;
+    const next = balance + amount;
+    tx.update(userRef, { balance: next });
+    tx.create(ledgerRef, {
+      userId: userRef.id,
+      op: 'earn',
+      source: 'competition_reward',
+      rewardKind: g.rewardKind,
+      grantId: g.grantId,
+      delta: amount,
+      balanceAfter: next,
+      note: g.note,
+      expiresAt: g.expiresAt,
+      withdrawable: false,
+      createdAt: new Date().toISOString(),
+    });
+    return { granted: true, userDocId: userRef.id, balanceAfter: next };
+  });
+}

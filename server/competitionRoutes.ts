@@ -56,6 +56,7 @@ import { isKnownEmbeddableHost } from '../src/utils/embedPlatforms';
 import { isProtectedAnswer, splitAnswerForStorage } from '../src/utils/answerSecrets';
 import { safeFetch } from './safeFetch';
 import { uploadInlineProposalImages } from './proposalImages';
+import { computeRewardGrants, attachGrantStatus, distributeCompetitionRewards, maybeAutoDistributeRewards } from './competitionRewards';
 
 const router = Router();
 
@@ -1551,6 +1552,7 @@ router.get('/certificates/me', async (req: Request, res: Response) => {
   try {
     const authUser = await verifyAuthToken(req.headers.authorization);
     if (!authUser) return res.status(401).json({ success: false, error: '請先登入' });
+    await maybeAutoDistributeRewards('member');
     const result = await getMyCertificates(authUser.uid);
     res.set('Cache-Control', 'private, no-store');
     res.json({ success: true, ...result });
@@ -1592,9 +1594,11 @@ router.get('/admin/certificates', async (req: Request, res: Response) => {
   try {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
+    await maybeAutoDistributeRewards('admin');
     const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
+    const rewards = await attachGrantStatus(await computeRewardGrants(certificates));
     res.set('Cache-Control', 'private, no-store');
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1607,7 +1611,42 @@ router.post('/admin/certificates/release', async (req: Request, res: Response) =
     if (!admin) return;
     const released = Boolean(req.body?.released);
     const release = await setCertificateReleaseState(admin.uid, released);
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT });
+    // 已到公布時間：開放的同時立即發放點數獎勵
+    let distribution: any = null;
+    if (released) {
+      try {
+        distribution = await distributeCompetitionRewards('release');
+      } catch (e: any) {
+        distribution = { error: e?.message || String(e) };
+      }
+    }
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, distribution });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：手動重新發放（補發尚未入帳者；已入帳者不會重複）
+router.post('/admin/certificates/distribute', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const distribution = await distributeCompetitionRewards('admin_manual');
+    res.json({ success: true, distribution });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 排程（Vercel Cron）：公布時間到後自動發放；冪等，重複呼叫不會重複入帳
+router.get('/cron/distribute-rewards', async (req: Request, res: Response) => {
+  try {
+    const secret = process.env.CRON_SECRET;
+    if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+      return res.status(401).json({ success: false, error: 'unauthorized' });
+    }
+    await maybeAutoDistributeRewards('cron');
+    res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
