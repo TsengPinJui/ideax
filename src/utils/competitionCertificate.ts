@@ -109,12 +109,12 @@ function drawRedSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, size
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `900 ${Math.round(size * 0.3)}px ${SERIF}`;
-  // 2x2 篆刻排列：右上起直讀「創點」「子團」
+  // 2x2 印文：由右而左直讀「創點子印」
   const g = size * 0.21;
   ctx.fillText('創', g, -g);
   ctx.fillText('點', g, g);
   ctx.fillText('子', -g, -g);
-  ctx.fillText('團', -g, g);
+  ctx.fillText('印', -g, g);
   ctx.restore();
 }
 
@@ -191,25 +191,50 @@ export function renderCertificateCanvas(c: CertificateData, issuedAt?: string, b
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
 
+  // 頂部文字 logo：Idea（深色）＋ X（琥珀），下方「— 創點子 —」
+  ctx.font = `900 92px ${SANS}`;
+  const ideaW = ctx.measureText('Idea').width;
+  const xW = ctx.measureText('X').width;
+  const logoLeft = W / 2 - (ideaW + xW) / 2;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = INK;
+  ctx.fillText('Idea', logoLeft, 262);
+  ctx.fillStyle = '#e0a106';
+  ctx.fillText('X', logoLeft + ideaW, 262);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#5b4a2a';
+  ctx.font = `600 30px ${SANS}`;
+  (ctx as any).letterSpacing = '14px';
+  ctx.fillText('創點子', W / 2 + 7, 312);
+  (ctx as any).letterSpacing = '0px';
+  ctx.strokeStyle = '#9a7b3c';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 170, 302);
+  ctx.lineTo(W / 2 - 85, 302);
+  ctx.moveTo(W / 2 + 85, 302);
+  ctx.lineTo(W / 2 + 170, 302);
+  ctx.stroke();
+
   // 抬頭：競賽名稱
   ctx.fillStyle = '#5b4a2a';
-  ctx.font = `600 46px ${SERIF}`;
-  ctx.fillText('IdeaX 創點子・創星季 2026 創新競賽', W / 2, 360);
+  ctx.font = `600 44px ${SERIF}`;
+  ctx.fillText('創星季 2026 創新競賽', W / 2, 395);
 
   // 標題
   ctx.fillStyle = INK;
   ctx.font = `900 ${isAward ? 220 : 180}px ${SERIF}`;
   (ctx as any).letterSpacing = isAward ? '60px' : '24px';
-  ctx.fillText(isAward ? '獎狀' : '參賽證明', W / 2 + (isAward ? 30 : 12), 640);
+  ctx.fillText(isAward ? '獎狀' : '參賽證明', W / 2 + (isAward ? 30 : 12), 660);
   (ctx as any).letterSpacing = '0px';
 
   // 字號（證書編號）
   ctx.fillStyle = MUTED;
   ctx.font = `500 30px ${SERIF}`;
-  ctx.fillText(`創星字第 ${c.certNo} 號`, W / 2, 730);
+  ctx.fillText(`創星字第 ${c.certNo} 號`, W / 2, 745);
 
   // 獎項名稱
-  let y = isAward ? 730 : 830; // 參賽證明內容較少，本文下移使版面平衡
+  let y = isAward ? 745 : 845; // 參賽證明內容較少，本文下移使版面平衡
   if (isAward) {
     y += 150;
     ctx.fillStyle = '#7a5c22';
