@@ -41,6 +41,19 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#340',
+    version: 'v5.0.0',
+    releaseDate: '2026.12.04',
+    releaseTime: '22:45',
+    author: 'IdeaX 核心工程團隊',
+    summary: 'IdeaX 創點子 5.0：創星季結果公布、證書與獎勵發放機制上線',
+    changes: [
+      '創星季參賽證明與獎狀自動產生，管理員確認名次後於 12/16 公布結果時開放下載',
+      '公布結果時同步發放競賽點數獎勵並寄送結果通知信（可附證書圖檔）',
+      '後台提案審核可分類痛點與創新提案，專家申請入口暫停開放',
+    ],
+  },
+  {
     seqNumber: '#339',
     version: 'v4.9.53',
     releaseDate: '2026.12.04',
@@ -4203,6 +4216,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#340** | **v5.0.0** | 2026.12.04 | 22:45 | IdeaX 創點子核心 | 5.0：創星季結果公布、證書與獎勵發放機制上線 |
 | **#339** | **v4.9.53** | 2026.12.04 | 22:40 | IdeaX 創點子核心 | 證書內文精簡並移除印記 |
 | **#338** | **v4.9.52** | 2026.12.04 | 22:10 | IdeaX 創點子核心 | 移除創星季首頁提案圖片輪播 |
 | **#337** | **v4.9.51** | 2026.12.04 | 22:03 | IdeaX 創點子核心 | 證書受證人以團隊名稱為主 |
