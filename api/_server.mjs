@@ -134515,6 +134515,7 @@ __export(competitionService_exports, {
   deleteMirrorAndFirestoreDoc: () => deleteMirrorAndFirestoreDoc,
   ensureProposalsSyncedToFirestore: () => ensureProposalsSyncedToFirestore,
   getCertificateReleaseState: () => getCertificateReleaseState,
+  getDefaultPreviewRanks: () => getDefaultPreviewRanks,
   getDefaultRanking: () => getDefaultRanking,
   getMirrorCollectionMap: () => getMirrorCollectionMap,
   getMyAmbassadorData: () => getMyAmbassadorData,
@@ -136488,7 +136489,7 @@ async function setCertificateReleaseState(adminUid, released) {
   }
   return state;
 }
-async function computeAllCertificates() {
+async function computeAllCertificates(opts) {
   const isShowcase = (p) => String(p?.id || "").startsWith("showcase-");
   const [solutions, painPoints] = await Promise.all([
     getPublicProposals("solution", void 0),
@@ -136551,7 +136552,10 @@ async function computeAllCertificates() {
       entries: info.entries
     });
   }
-  const ranked = approvedSolutions.filter((p) => p.finalAwardConfirmed === true && Number(p.finalRank) >= 1 && Number(p.finalRank) <= 10).sort((a, b) => Number(a.finalRank) - Number(b.finalRank));
+  let ranked = approvedSolutions.filter((p) => p.finalAwardConfirmed === true && Number(p.finalRank) >= 1 && Number(p.finalRank) <= 10).sort((a, b) => Number(a.finalRank) - Number(b.finalRank));
+  if (!ranked.length && opts?.previewRanks && opts.previewRanks.size) {
+    ranked = approvedSolutions.filter((p) => opts.previewRanks.has(p.id)).map((p) => ({ ...p, finalRank: opts.previewRanks.get(p.id) })).sort((a, b) => Number(a.finalRank) - Number(b.finalRank));
+  }
   for (const p of ranked) {
     const rank = Number(p.finalRank);
     if (rank <= 3) {
@@ -136734,6 +136738,14 @@ async function autoPublishWithDefaultIfNeeded() {
   }
   await setCertificateReleaseState("system-default", true);
   return { action: hasConfirmed ? "released_admin_ranking" : "released_default_ranking" };
+}
+async function getDefaultPreviewRanks() {
+  const m2 = /* @__PURE__ */ new Map();
+  try {
+    for (const it of await matchDefaultRanking()) if (it.proposalId) m2.set(it.proposalId, it.rank);
+  } catch {
+  }
+  return m2;
 }
 var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META, DEFAULT_RANKING_DOC;
 var init_competitionService = __esm({
@@ -173222,7 +173234,10 @@ router.get("/admin/certificates", async (req, res) => {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     await maybeAutoDistributeRewards("admin");
-    const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
+    const previewRanks = await getDefaultPreviewRanks();
+    const [certificates, release] = await Promise.all([computeAllCertificates({ previewRanks }), getCertificateReleaseState()]);
+    const confirmedCerts = await computeAllCertificates();
+    const rankingPreview = certificates.some((c) => c.kind === "award" && c.finalRank) && !confirmedCerts.some((c) => c.kind === "award" && c.finalRank);
     const rewards = await attachGrantStatus(await computeRewardGrants(certificates));
     let notifications = [];
     try {
@@ -173236,7 +173251,7 @@ router.get("/admin/certificates", async (req, res) => {
       defaultRanking = await matchDefaultRanking();
     } catch {
     }
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured(), defaultRanking });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured(), defaultRanking, rankingPreview });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -176815,7 +176830,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.0.1";
+var APP_VERSION = "5.0.2";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

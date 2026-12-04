@@ -52,6 +52,7 @@ async function fsOrThrow() {
 
 /** 依名次、痛點與推廣大使紀錄計算應發放的點數（不含現金與好禮） */
 export async function computeRewardGrants(certs?: CompetitionCertificate[]): Promise<RewardGrant[]> {
+  // 注意：發放時一律不帶預覽名次，只依已確認的名次計算
   const all = certs || (await computeAllCertificates());
   const grants: RewardGrant[] = [];
   for (const c of all) {

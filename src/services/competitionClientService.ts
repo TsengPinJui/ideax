@@ -624,6 +624,7 @@ export async function fetchAdminCertificates(): Promise<{
   notifications: AdminNotifyItem[];
   mailerConfigured: boolean;
   defaultRanking: AdminDefaultRankItem[];
+  rankingPreview: boolean;
 }> {
   const data = await authedJson('/api/competition/admin/certificates');
   return {
@@ -634,6 +635,7 @@ export async function fetchAdminCertificates(): Promise<{
     notifications: data.notifications || [],
     mailerConfigured: Boolean(data.mailerConfigured),
     defaultRanking: data.defaultRanking || [],
+    rankingPreview: Boolean(data.rankingPreview),
   };
 }
 

@@ -16,6 +16,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
   const [mailBusy, setMailBusy] = useState<string | null>(null);
   const [defaultRanking, setDefaultRanking] = useState<AdminDefaultRankItem[]>([]);
   const [applyingDefault, setApplyingDefault] = useState(false);
+  const [rankingPreview, setRankingPreview] = useState(false);
   const [release, setRelease] = useState<{ released: boolean; releasedAt?: string }>({ released: false });
   const [confirmArmed, setConfirmArmed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -34,6 +35,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         setNotifications(r.notifications);
         setMailerConfigured(r.mailerConfigured);
         setDefaultRanking(r.defaultRanking);
+        setRankingPreview(r.rankingPreview);
         setRelease(r.release);
         if (r.openAt) setOpenAt(r.openAt);
       })
@@ -255,6 +257,11 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         <p className="text-sm text-rose-600">{error}</p>
       ) : (
         <>
+          {rankingPreview && (
+            <p className="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-bold">
+              目前尚未確認名次：下方的獎狀、點數獎勵與痛點採用好禮為依「預設決選結果」試算的預覽，公布時才會正式生效。
+            </p>
+          )}
           <DefaultRankingSection items={defaultRanking} applying={applyingDefault} released={release.released} onApply={applyDefault} onSaved={load} onToast={onToast} />
           <NotifySection
             items={notifications}

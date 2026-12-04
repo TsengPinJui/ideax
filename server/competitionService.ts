@@ -2934,7 +2934,7 @@ export async function setCertificateReleaseState(adminUid: string, released: boo
 }
 
 /** 依真實資料計算全站所有證明（管理員用；參賽者只取自己的那幾份） */
-export async function computeAllCertificates(): Promise<CompetitionCertificate[]> {
+export async function computeAllCertificates(opts?: { previewRanks?: Map<string, number> }): Promise<CompetitionCertificate[]> {
   const isShowcase = (p: any) => String(p?.id || '').startsWith('showcase-');
   const [solutions, painPoints] = await Promise.all([
     getPublicProposals('solution' as StarSeasonStage, undefined),
@@ -3005,9 +3005,16 @@ export async function computeAllCertificates(): Promise<CompetitionCertificate[]
   }
 
   // 2. 決選前三名（須管理員確認名次 finalAwardConfirmed）
-  const ranked = approvedSolutions
+  let ranked = approvedSolutions
     .filter((p: any) => p.finalAwardConfirmed === true && Number(p.finalRank) >= 1 && Number(p.finalRank) <= 10)
     .sort((a: any, b: any) => Number(a.finalRank) - Number(b.finalRank));
+  // 後台預覽：尚未確認任何名次時，以預設結果試算（不寫入資料、參賽者端看不到）
+  if (!ranked.length && opts?.previewRanks && opts.previewRanks.size) {
+    ranked = approvedSolutions
+      .filter((p: any) => opts.previewRanks!.has(p.id))
+      .map((p: any) => ({ ...p, finalRank: opts.previewRanks!.get(p.id) }))
+      .sort((a: any, b: any) => Number(a.finalRank) - Number(b.finalRank));
+  }
   for (const p of ranked) {
     const rank = Number(p.finalRank);
     if (rank <= 3) {
@@ -3232,4 +3239,13 @@ export async function autoPublishWithDefaultIfNeeded(): Promise<{ action: string
   }
   await setCertificateReleaseState('system-default', true);
   return { action: hasConfirmed ? 'released_admin_ranking' : 'released_default_ranking' };
+}
+
+/** 後台預覽用：預設結果的「提案 ID → 名次」 */
+export async function getDefaultPreviewRanks(): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  try {
+    for (const it of await matchDefaultRanking()) if (it.proposalId) m.set(it.proposalId, it.rank);
+  } catch {}
+  return m;
 }
