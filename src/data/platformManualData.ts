@@ -41,6 +41,17 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#343',
+    version: 'v5.0.3',
+    releaseDate: '2026.12.04',
+    releaseTime: '23:02',
+    author: 'IdeaX 核心工程團隊',
+    summary: '獎狀獎項名稱改為冠軍、亞軍、季軍',
+    changes: [
+      '獎狀與獎勵清單的前三名獎項名稱改為「冠軍」、「亞軍」、「季軍」',
+    ],
+  },
+  {
     seqNumber: '#342',
     version: 'v5.0.2',
     releaseDate: '2026.12.04',
@@ -4239,6 +4250,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#343** | **v5.0.3** | 2026.12.04 | 23:02 | IdeaX 創點子核心 | 獎狀獎項名稱改為冠軍、亞軍、季軍 |
 | **#342** | **v5.0.2** | 2026.12.04 | 23:00 | IdeaX 創點子核心 | 後台預覽決選名次相關獎勵 |
 | **#341** | **v5.0.1** | 2026.12.04 | 22:52 | IdeaX 創點子核心 | 後台預設決選結果，公布時間到自動公布 |
 | **#340** | **v5.0.0** | 2026.12.04 | 22:45 | IdeaX 創點子核心 | 5.0：創星季結果公布、證書與獎勵發放機制上線 |
