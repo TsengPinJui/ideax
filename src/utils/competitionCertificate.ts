@@ -54,308 +54,217 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return lines;
 }
 
-function bodyText(c: CertificateData): string {
+
+// 細紋飾邊：沿內框重複排列的小菱形
+function drawPatternBand(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.save();
+  ctx.fillStyle = '#9a7b3c';
+  const step = 26;
+  const dot = (cx: number, cy: number) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 6);
+    ctx.lineTo(cx + 6, cy);
+    ctx.lineTo(cx, cy + 6);
+    ctx.lineTo(cx - 6, cy);
+    ctx.closePath();
+    ctx.fill();
+  };
+  for (let cx = x + step; cx < x + w - step / 2; cx += step) {
+    dot(cx, y);
+    dot(cx, y + h);
+  }
+  for (let cy = y + step; cy < y + h - step / 2; cy += step) {
+    dot(x, cy);
+    dot(x + w, cy);
+  }
+  ctx.restore();
+}
+
+// 框角：方形回紋
+function drawFormalCorner(ctx: CanvasRenderingContext2D, x: number, y: number, sx: number, sy: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sx, sy);
+  ctx.strokeStyle = '#7a5c22';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(0, 0, 56, 56);
+  ctx.strokeRect(12, 12, 32, 32);
+  ctx.fillStyle = '#7a5c22';
+  ctx.fillRect(22, 22, 12, 12);
+  ctx.restore();
+}
+
+// 主辦單位朱紅方印
+function drawRedSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.03);
+  ctx.globalAlpha = 0.88;
+  ctx.strokeStyle = '#b91c1c';
+  ctx.fillStyle = '#b91c1c';
+  ctx.lineWidth = size * 0.05;
+  ctx.strokeRect(-size / 2, -size / 2, size, size);
+  ctx.lineWidth = size * 0.015;
+  ctx.strokeRect(-size / 2 + size * 0.07, -size / 2 + size * 0.07, size * 0.86, size * 0.86);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${Math.round(size * 0.3)}px ${SERIF}`;
+  // 2x2 篆刻排列：右上起直讀「創點」「子團」
+  const g = size * 0.21;
+  ctx.fillText('創', g, -g);
+  ctx.fillText('點', g, g);
+  ctx.fillText('子', -g, -g);
+  ctx.fillText('團', -g, g);
+  ctx.restore();
+}
+
+function formalBody(c: CertificateData): string {
   const contest = '「IdeaX 創點子・創星季 2026」創新競賽';
   if (c.kind === 'participation') {
     const entries = (c.entries || []).filter(Boolean);
-    const list = entries.length ? `，參賽項目：${entries.join('；')}` : '';
-    return `參加${contest}${list}。熱忱投入、積極參與，特頒此證，以資證明。`;
+    const list = entries.length ? `，參賽項目為${entries.join('、')}` : '';
+    return `參加本團隊所舉辦之${contest}${list}，全程參與，表現認真。特頒此證，以資證明。`;
   }
   switch (c.awardKey) {
     case 'pain_point_adoption_top3':
     case 'pain_point_adoption_top10':
-      return `於${contest}中所提出之痛點「${c.proposalTitle || ''}」，經決選得獎作品「${c.relatedProposalTitle || ''}」採用，榮獲${c.title}。特頒此狀，以資表揚。`;
+      return `於本團隊所舉辦之${contest}中，所提出之痛點「${c.proposalTitle || ''}」經決選得獎作品「${c.relatedProposalTitle || ''}」採用，成績優異，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
     case 'pain_point_submit':
-      return `於${contest}中所提出之痛點「${c.proposalTitle || ''}」經審核通過，榮獲${c.title}。特頒此狀，以資表揚。`;
+      return `於本團隊所舉辦之${contest}中，所提出之痛點「${c.proposalTitle || ''}」經審核通過，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
     default:
-      return `於${contest}中，以作品「${c.proposalTitle || ''}」經評審團決選，榮獲${c.title}。特頒此狀，以資表揚。`;
+      return `參加本團隊所舉辦之${contest}，以作品「${c.proposalTitle || ''}」經評審團決選，成績優異，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
   }
 }
 
-function goldGradient(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
-  const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  g.addColorStop(0, '#8a5a12');
-  g.addColorStop(0.35, '#d9a944');
-  g.addColorStop(0.5, '#f3d488');
-  g.addColorStop(0.65, '#d9a944');
-  g.addColorStop(1, '#8a5a12');
-  return g;
-}
-
-function drawStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, inner = 0.45) {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const rr = i % 2 === 0 ? r : r * inner;
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const x = cx + rr * Math.cos(a);
-    const y = cy + rr * Math.sin(a);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+export const CERT_BG_URL = '/certificate/star-season-bg.jpg';
+let bgPromise: Promise<HTMLImageElement | null> | null = null;
+/** 載入證書背景圖（創星季主視覺）；載入失敗時以素色底繼續產生 */
+export function loadCertificateBackground(src = CERT_BG_URL): Promise<HTMLImageElement | null> {
+  if (!bgPromise) {
+    bgPromise = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => {
+        bgPromise = null;
+        resolve(null);
+      };
+      img.src = src;
+    });
   }
-  ctx.closePath();
-  ctx.fill();
+  return bgPromise;
 }
 
-function drawDivider(ctx: CanvasRenderingContext2D, cx: number, y: number, half: number) {
-  ctx.save();
-  ctx.strokeStyle = goldGradient(ctx, cx - half, y, cx + half, y);
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(cx - half, y);
-  ctx.lineTo(cx - 34, y);
-  ctx.moveTo(cx + 34, y);
-  ctx.lineTo(cx + half, y);
-  ctx.stroke();
-  ctx.fillStyle = GOLD;
-  drawStar(ctx, cx, y, 20);
-  ctx.beginPath();
-  for (const dx of [-half - 14, half + 14]) {
-    ctx.moveTo(cx + dx, y - 7);
-    ctx.lineTo(cx + dx + 7, y);
-    ctx.lineTo(cx + dx, y + 7);
-    ctx.lineTo(cx + dx - 7, y);
-    ctx.closePath();
-  }
-  ctx.fill();
-  ctx.restore();
-}
-
-// 角落裝飾：雙線 L 形框角＋星點
-function drawCorner(ctx: CanvasRenderingContext2D, x: number, y: number, sx: number, sy: number) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(sx, sy);
-  ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(0, 150);
-  ctx.lineTo(0, 0);
-  ctx.lineTo(150, 0);
-  ctx.stroke();
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(22, 110);
-  ctx.lineTo(22, 22);
-  ctx.lineTo(110, 22);
-  ctx.stroke();
-  ctx.fillStyle = GOLD;
-  drawStar(ctx, 46, 46, 13);
-  ctx.restore();
-}
-
-// 金色印章：外圈、虛線內圈、中央星與「創星季 2026」
-function drawSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, label: string) {
-  ctx.save();
-  // 緞帶尾
-  ctx.fillStyle = '#9a3412';
-  for (const dir of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(cx + dir * r * 0.25, cy + r * 0.6);
-    ctx.lineTo(cx + dir * r * 0.75, cy + r * 1.55);
-    ctx.lineTo(cx + dir * r * 0.5, cy + r * 1.4);
-    ctx.lineTo(cx + dir * r * 0.35, cy + r * 1.65);
-    ctx.lineTo(cx + dir * r * 0.0, cy + r * 0.75);
-    ctx.closePath();
-    ctx.fill();
-  }
-  // 鋸齒外緣
-  ctx.fillStyle = goldGradient(ctx, cx - r, cy - r, cx + r, cy + r);
-  ctx.beginPath();
-  const teeth = 36;
-  for (let i = 0; i < teeth * 2; i++) {
-    const rr = i % 2 === 0 ? r : r * 0.93;
-    const a = (i * Math.PI) / teeth;
-    const x = cx + rr * Math.cos(a);
-    const y = cy + rr * Math.sin(a);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,248,225,0.9)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([8, 8]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = '#fff8e1';
-  drawStar(ctx, cx, cy - r * 0.18, r * 0.26);
-  ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.round(r * 0.22)}px ${SERIF}`;
-  ctx.fillText(label, cx, cy + r * 0.32);
-  ctx.font = `700 ${Math.round(r * 0.14)}px ${SANS}`;
-  ctx.fillText('2026', cx, cy + r * 0.54);
-  ctx.restore();
-}
-
-// 緞帶橫幅（獎項名稱）
-function drawRibbon(ctx: CanvasRenderingContext2D, cx: number, cy: number, text: string) {
-  ctx.save();
-  ctx.font = `900 64px ${SERIF}`;
-  const spaced = text.length <= 3 ? text.split('').join('　') : text;
-  const tw = ctx.measureText(spaced).width;
-  const w = Math.max(tw + 160, 420);
-  const h = 104;
-  const x0 = cx - w / 2;
-  const y0 = cy - h / 2;
-  // 兩側燕尾
-  ctx.fillStyle = '#7c2d12';
-  for (const dir of [-1, 1]) {
-    const ex = dir < 0 ? x0 : x0 + w;
-    ctx.beginPath();
-    ctx.moveTo(ex, y0 + 18);
-    ctx.lineTo(ex + dir * 70, y0 + 18);
-    ctx.lineTo(ex + dir * 44, y0 + 18 + h / 2);
-    ctx.lineTo(ex + dir * 70, y0 + 18 + h);
-    ctx.lineTo(ex, y0 + 18 + h);
-    ctx.closePath();
-    ctx.fill();
-  }
-  const g = ctx.createLinearGradient(x0, y0, x0, y0 + h);
-  g.addColorStop(0, '#c2410c');
-  g.addColorStop(1, '#9a3412');
-  ctx.fillStyle = g;
-  ctx.fillRect(x0, y0, w, h);
-  ctx.strokeStyle = '#f3d488';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(x0 + 10, y0 + 10, w - 20, h - 20);
-  ctx.fillStyle = '#fff8e1';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(spaced, cx, cy + 3);
-  ctx.restore();
-}
-
-export function renderCertificateCanvas(c: CertificateData, issuedAt?: string): HTMLCanvasElement {
+export function renderCertificateCanvas(c: CertificateData, issuedAt?: string, bg?: HTMLImageElement | null): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
   const isAward = c.kind === 'award';
+  const FRAME = '#7a5c22';
 
-  // 底色：暖米色放射漸層
-  const bg = ctx.createRadialGradient(W / 2, H * 0.42, 120, W / 2, H / 2, H * 0.75);
-  bg.addColorStop(0, '#fffdf6');
-  bg.addColorStop(1, '#f4e6c8');
-  ctx.fillStyle = bg;
+  // 底圖：創星季主視覺淡化處理，上覆米白半透明層保持正式與易讀
+  ctx.fillStyle = '#fdfaf2';
   ctx.fillRect(0, 0, W, H);
+  if (bg) {
+    const scale = Math.max(W / bg.width, H / bg.height);
+    const dw = bg.width * scale;
+    const dh = bg.height * scale;
+    ctx.drawImage(bg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.fillStyle = 'rgba(253,250,242,0.78)';
+    ctx.fillRect(0, 0, W, H);
+  }
 
-  // 浮水印：品牌交會的 X
-  ctx.save();
-  ctx.globalAlpha = 0.035;
-  ctx.strokeStyle = '#b45309';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 150;
-  ctx.beginPath();
-  ctx.moveTo(W * 0.22, H * 0.3);
-  ctx.lineTo(W * 0.78, H * 0.78);
-  ctx.moveTo(W * 0.78, H * 0.3);
-  ctx.lineTo(W * 0.22, H * 0.78);
-  ctx.stroke();
-  ctx.restore();
-
-  // 外框：金色漸層粗框＋細內框＋框角
-  ctx.strokeStyle = goldGradient(ctx, 0, 0, W, H);
-  ctx.lineWidth = 18;
-  ctx.strokeRect(54, 54, W - 108, H - 108);
-  ctx.strokeStyle = GOLD_LIGHT;
+  // 正式雙框＋紋飾帶＋框角
+  ctx.strokeStyle = FRAME;
+  ctx.lineWidth = 12;
+  ctx.strokeRect(70, 70, W - 140, H - 140);
   ctx.lineWidth = 2;
-  ctx.strokeRect(86, 86, W - 172, H - 172);
-  drawCorner(ctx, 110, 110, 1, 1);
-  drawCorner(ctx, W - 110, 110, -1, 1);
-  drawCorner(ctx, 110, H - 110, 1, -1);
-  drawCorner(ctx, W - 110, H - 110, -1, -1);
+  ctx.strokeRect(92, 92, W - 184, H - 184);
+  drawPatternBand(ctx, 118, 118, W - 236, H - 236);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(144, 144, W - 288, H - 288);
+  drawFormalCorner(ctx, 92, 92, 1, 1);
+  drawFormalCorner(ctx, W - 92, 92, -1, 1);
+  drawFormalCorner(ctx, 92, H - 92, 1, -1);
+  drawFormalCorner(ctx, W - 92, H - 92, -1, -1);
 
   ctx.textBaseline = 'alphabetic';
-
-  // 品牌字標：Idea（深色）＋ X（琥珀）
-  ctx.font = `900 72px ${SANS}`;
-  const ideaW = ctx.measureText('Idea').width;
-  const xW = ctx.measureText('X').width;
-  const brandLeft = W / 2 - (ideaW + xW) / 2;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = INK;
-  ctx.fillText('Idea', brandLeft, 300);
-  ctx.fillStyle = '#d97706';
-  ctx.fillText('X', brandLeft + ideaW, 300);
   ctx.textAlign = 'center';
-  ctx.fillStyle = MUTED;
-  ctx.font = `600 26px ${SANS}`;
-  (ctx as any).letterSpacing = '8px';
-  ctx.fillText('STAR SEASON 2026 · INNOVATION CHALLENGE', W / 2, 360);
-  (ctx as any).letterSpacing = '0px';
-  ctx.font = `500 32px ${SANS}`;
-  ctx.fillText('IdeaX 創點子・創星季 2026 創新競賽', W / 2, 412);
+
+  // 抬頭：競賽名稱
+  ctx.fillStyle = '#5b4a2a';
+  ctx.font = `600 46px ${SERIF}`;
+  ctx.fillText('IdeaX 創點子・創星季 2026 創新競賽', W / 2, 360);
 
   // 標題
-  let y = isAward ? 650 : 690;
-  ctx.font = `900 ${isAward ? 200 : 168}px ${SERIF}`;
-  ctx.fillStyle = isAward ? goldGradient(ctx, W / 2 - 300, y - 180, W / 2 + 300, y) : INK;
-  ctx.fillText(isAward ? '獎　狀' : '參賽證明', W / 2, y);
-  if (isAward) {
-    y += 135;
-    drawRibbon(ctx, W / 2, y, c.title);
-    y += 40;
-  } else {
-    y += 40;
-  }
-  y += 70;
-  drawDivider(ctx, W / 2, y, 260);
+  ctx.fillStyle = INK;
+  ctx.font = `900 ${isAward ? 220 : 180}px ${SERIF}`;
+  (ctx as any).letterSpacing = isAward ? '60px' : '24px';
+  ctx.fillText(isAward ? '獎狀' : '參賽證明', W / 2 + (isAward ? 30 : 12), 640);
+  (ctx as any).letterSpacing = '0px';
 
-  // 受證人
-  y += 130;
+  // 字號（證書編號）
   ctx.fillStyle = MUTED;
-  ctx.font = `500 44px ${SERIF}`;
-  ctx.fillText('茲證明', W / 2, y);
-  y += 140;
-  ctx.fillStyle = INK;
-  ctx.font = `800 110px ${SERIF}`;
-  const name = c.recipientName || '參賽者';
-  ctx.fillText(name, W / 2, y);
-  const nameW = Math.min(ctx.measureText(name).width + 200, W - 400);
-  ctx.strokeStyle = goldGradient(ctx, W / 2 - nameW / 2, 0, W / 2 + nameW / 2, 0);
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - nameW / 2, y + 38);
-  ctx.lineTo(W / 2 + nameW / 2, y + 38);
-  ctx.stroke();
-  y += 38;
-  if (c.teamName && c.teamName !== c.recipientName) {
-    y += 75;
-    ctx.fillStyle = MUTED;
-    ctx.font = `500 42px ${SERIF}`;
-    ctx.fillText(`團隊：${c.teamName}`, W / 2, y);
+  ctx.font = `500 30px ${SERIF}`;
+  ctx.fillText(`創星字第 ${c.certNo} 號`, W / 2, 730);
+
+  // 獎項名稱
+  let y = isAward ? 730 : 830; // 參賽證明內容較少，本文下移使版面平衡
+  if (isAward) {
+    y += 150;
+    ctx.fillStyle = '#7a5c22';
+    ctx.font = `800 80px ${SERIF}`;
+    ctx.fillText(c.title, W / 2, y);
   }
 
-  // 內文（不列獎品內容）
-  y += 140;
-  ctx.fillStyle = INK;
-  ctx.font = `500 50px ${SERIF}`;
-  const lines = wrapLines(ctx, bodyText(c), W - 440).slice(0, 8);
-  for (const ln of lines) {
-    ctx.fillText(ln, W / 2, y);
-    y += 92;
-  }
-
-  // 頁尾：左側主辦與日期、右側金色印章
-  const footY = H - 400;
+  // 本文：茲證明 ○○○ 君（團隊）……，左對齊段落
+  y += 170;
+  const left = 250;
+  const maxW = W - 500;
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
-  ctx.font = `700 44px ${SERIF}`;
-  ctx.fillText('主辦單位', 230, footY);
-  ctx.font = `800 52px ${SERIF}`;
-  ctx.fillText('IdeaX 創點子團隊', 230, footY + 76);
-  ctx.fillStyle = MUTED;
-  ctx.font = `500 38px ${SERIF}`;
-  ctx.fillText(toRocDate(issuedAt), 230, footY + 146);
-  drawSeal(ctx, W - 380, footY + 20, isAward ? 150 : 120, '創星季');
-
-  // 證書編號（小字）
+  ctx.font = `600 56px ${SERIF}`;
+  ctx.fillText('茲證明', left, y);
+  y += 120;
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#a8a29e';
-  ctx.font = `500 24px ${SANS}`;
-  ctx.fillText(`No. ${c.certNo}`, W / 2, H - 140);
+  ctx.font = `800 110px ${SERIF}`;
+  const name = `${c.recipientName || '參賽者'}`;
+  ctx.fillText(name, W / 2 - 40, y);
+  const nw = ctx.measureText(name).width;
+  ctx.font = `600 56px ${SERIF}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('君', W / 2 - 40 + nw / 2 + 30, y);
+  y += 30;
+  if (c.teamName && c.teamName !== c.recipientName) {
+    y += 70;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = MUTED;
+    ctx.font = `500 44px ${SERIF}`;
+    ctx.fillText(`（${c.teamName}）`, W / 2, y);
+  }
+
+  y += 130;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = INK;
+  ctx.font = `500 54px ${SERIF}`;
+  const lines = wrapLines(ctx, '　　' + formalBody(c), maxW).slice(0, 9);
+  for (const ln of lines) {
+    ctx.fillText(ln, left, y);
+    y += 96;
+  }
+
+  // 落款：主辦單位、朱印與日期（置中）
+  const footY = H - 470;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = INK;
+  ctx.font = `700 62px ${SERIF}`;
+  ctx.fillText('IdeaX 創點子團隊', W / 2, footY);
+  const orgW = ctx.measureText('IdeaX 創點子團隊').width;
+  drawRedSeal(ctx, W / 2 + orgW / 2 + 110, footY - 22, 160);
+  ctx.font = `600 48px ${SERIF}`;
+  (ctx as any).letterSpacing = '6px';
+  ctx.fillText(toRocDate(issuedAt), W / 2, footY + 170);
+  (ctx as any).letterSpacing = '0px';
 
   return canvas;
 }
@@ -369,7 +278,8 @@ export async function downloadCertificate(c: CertificateData, issuedAt?: string)
   try {
     await (document as any).fonts?.ready;
   } catch {}
-  const canvas = renderCertificateCanvas(c, issuedAt);
+  const bg = await loadCertificateBackground();
+  const canvas = renderCertificateCanvas(c, issuedAt, bg);
   const blob: Blob | null = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
   if (!blob) throw new Error('證書產生失敗，請再試一次');
   const url = URL.createObjectURL(blob);
