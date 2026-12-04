@@ -83,7 +83,7 @@ import { getCompetitionStageInfo } from '../utils/competitionSchedule';
 
 interface CompetitionAdminReviewTabProps {
   onNotify?: (title: string, message: string) => void;
-  initialSubTab?: 'metrics' | 'registrations' | 'experts' | 'proposals' | 'awards' | 'rules_archive';
+  initialSubTab?: 'metrics' | 'registrations' | 'experts' | 'proposals' | 'awards' | 'certificates' | 'rules_archive';
   onClose?: () => void;
 }
 

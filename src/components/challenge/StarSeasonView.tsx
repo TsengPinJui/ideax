@@ -5,6 +5,7 @@ import {
   Sparkles,
   Trophy,
   Award,
+  BarChart3,
   Layers,
   Calendar,
   Share2,
@@ -658,6 +659,7 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
 
   // 個人列表與頭像選單狀態
   const [isMyCertificatesOpen, setIsMyCertificatesOpen] = useState(false);
+  const [adminReviewInitialTab, setAdminReviewInitialTab] = useState<'metrics' | 'registrations' | 'certificates'>('registrations');
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState<boolean>(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
@@ -2469,7 +2471,7 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
                             {account.availablePoints.toLocaleString()} 創星幣
                           </span>
                           {account.role === 'admin' ? (
-                            <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-rose-100 text-rose-800">1,000萬</span>
+                            <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-rose-100 text-rose-800">2,000萬</span>
                           ) : account.role === 'solver' ? (
                             <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-purple-100 text-purple-800">300萬</span>
                           ) : null}
@@ -2494,161 +2496,76 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
                           </span>
                         </div>
 
-                        {/* 1. 帳號身份賦權 */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsProfileMenuOpen(false);
-                            setIsAdminUserManagementOpen(true);
-                          }}
-                          className="w-full px-2.5 py-2 rounded-xl hover:bg-purple-100 text-stone-900 flex items-center justify-between transition-colors cursor-pointer text-left group bg-white border border-purple-200 shadow-2xs"
-                        >
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-lg bg-purple-100 text-purple-800 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0 font-black shadow-2xs">
-                              <ShieldCheck className="w-3.5 h-3.5 text-purple-600" />
-                            </div>
-                            <div>
-                              <div className="font-black text-stone-900 flex items-center gap-1">
-                                <span>帳號身份賦權</span>
-                                <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-purple-700 text-white">
-                                  權限指派
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-stone-500 font-normal">全體會員身分賦權、封鎖註銷與管理員授權</div>
-                            </div>
+                        {(
+                          [
+                            {
+                              group: '日常審核',
+                              items: [
+                                { key: 'review', title: '審核中心', tag: '報名・提案・專家', desc: '審核報名、痛點與創新提案、專家資格', icon: FileText, tone: 'emerald', open: () => { setAdminReviewInitialTab('registrations'); setIsAdminProposalReviewOpen(true); } },
+                              ],
+                            },
+                            {
+                              group: '決選與公布',
+                              items: [
+                                { key: 'publish', title: '決選與公布', tag: '名次・證明・點數・通知', desc: '確認名次、公布結果、證明與獎狀、點數發放、通知信', icon: Award, tone: 'amber', open: () => { setAdminReviewInitialTab('certificates'); setIsAdminProposalReviewOpen(true); } },
+                                { key: 'judging', title: '評審評分工作台', tag: '選用', desc: '指派評審、檢視評審打分與平均（有邀請評審時使用）', icon: Trophy, tone: 'stone', open: () => setIsAdminFinalEvaluationHubOpen(true) },
+                              ],
+                            },
+                            {
+                              group: '會員與數據',
+                              items: [
+                                { key: 'users', title: '帳號與權限', tag: '權限指派', desc: '會員身分、封鎖註銷與管理員授權', icon: ShieldCheck, tone: 'purple', open: () => setIsAdminUserManagementOpen(true) },
+                                { key: 'metrics', title: '數據總覽', tag: '首頁公開設定', desc: '報名、提案、募資數據與首頁顯示設定', icon: BarChart3, tone: 'sky', open: () => { setAdminReviewInitialTab('metrics'); setIsAdminProposalReviewOpen(true); } },
+                              ],
+                            },
+                            {
+                              group: '檔案與規章',
+                              items: [
+                                { key: 'rules', title: '競賽規章存檔', tag: '機密', desc: '官方規章條款與各版本歸檔（僅管理員）', icon: Folder, tone: 'stone', open: () => setIsAdminRulesFolderOpen(true) },
+                                { key: 'cheatsheet', title: '懶人包檔案', tag: '公開下載', desc: '參賽者下載的懶人包：存入、刪除與打包', icon: FolderOpen, tone: 'amber', open: () => setIsAdminCheatSheetManagerOpen(true) },
+                              ],
+                            },
+                          ] as const
+                        ).map((g) => (
+                          <div key={g.group} className="space-y-1">
+                            <div className="px-1.5 pt-1 text-[10px] font-black text-rose-900/70 tracking-wide">{g.group}</div>
+                            {g.items.map((it) => {
+                              const Icon = it.icon;
+                              const toneCls: Record<string, string> = {
+                                emerald: 'bg-emerald-100 text-emerald-700',
+                                amber: 'bg-amber-100 text-amber-700',
+                                purple: 'bg-purple-100 text-purple-700',
+                                sky: 'bg-sky-100 text-sky-700',
+                                stone: 'bg-stone-200 text-stone-700',
+                              };
+                              return (
+                                <button
+                                  key={it.key}
+                                  type="button"
+                                  onClick={() => {
+                                    setIsProfileMenuOpen(false);
+                                    it.open();
+                                  }}
+                                  className="w-full px-2.5 py-2 rounded-xl hover:bg-stone-50 text-stone-900 flex items-center justify-between transition-colors cursor-pointer text-left group bg-white border border-stone-200 shadow-2xs"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center group-hover:scale-105 transition-transform shrink-0 ${toneCls[it.tone]}`}>
+                                      <Icon className="w-3.5 h-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="font-black text-stone-900 flex items-center gap-1 flex-wrap">
+                                        <span>{it.title}</span>
+                                        <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-stone-100 text-stone-600 border border-stone-200">{it.tag}</span>
+                                      </div>
+                                      <div className="text-[10px] text-stone-500 font-normal">{it.desc}</div>
+                                    </div>
+                                  </div>
+                                  <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                                </button>
+                              );
+                            })}
                           </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                        </button>
-
-                        {/* 2. 提案審核 */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsProfileMenuOpen(false);
-                            setIsAdminProposalReviewOpen(true);
-                          }}
-                          className="w-full px-2.5 py-2 rounded-xl hover:bg-emerald-100 text-stone-900 flex items-center justify-between transition-colors cursor-pointer text-left group bg-white border border-emerald-200 shadow-2xs"
-                        >
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0 font-black shadow-2xs">
-                              <FileText className="w-3.5 h-3.5 text-emerald-600" />
-                            </div>
-                            <div>
-                              <div className="font-black text-stone-900 flex items-center gap-1">
-                                <span>提案審核</span>
-                                <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-emerald-600 text-white">
-                                  即時審查
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-stone-500 font-normal">徵點子痛點與解方提案審核、刊登退回與發獎</div>
-                            </div>
-                          </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                        </button>
-
-                        {/* 3. 決審評分 */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsProfileMenuOpen(false);
-                            setIsAdminFinalEvaluationHubOpen(true);
-                          }}
-                          className="w-full px-2.5 py-2 rounded-xl hover:bg-amber-100 text-stone-900 flex items-center justify-between transition-colors cursor-pointer text-left group bg-white border border-amber-300 shadow-2xs"
-                        >
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-lg bg-amber-400 text-stone-950 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0 shadow-2xs font-black">
-                              <Trophy className="w-3.5 h-3.5" />
-                            </div>
-                            <div>
-                              <div className="font-black text-stone-900 flex items-center gap-1">
-                                <span>決審評分</span>
-                                <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-amber-600 text-white">
-                                  評分排名
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-stone-500 font-normal">入選提案名單、專家評審指派與算術平均打分</div>
-                            </div>
-                          </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                        </button>
-
-                        {/* 4. 獎勵統計與派發 */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsProfileMenuOpen(false);
-                            setIsAdminRewardsHubOpen(true);
-                          }}
-                          className="w-full px-2.5 py-2 rounded-xl hover:bg-emerald-100 text-stone-900 flex items-center justify-between transition-colors cursor-pointer text-left group bg-white border border-emerald-300 shadow-2xs"
-                        >
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center group-hover:scale-105 transition-transform shrink-0 shadow-2xs font-black">
-                              <Coins className="w-3.5 h-3.5" />
-                            </div>
-                            <div>
-                              <div className="font-black text-stone-900 flex items-center gap-1">
-                                <span>獎勵統計與派發</span>
-                                <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-emerald-600 text-white">
-                                  一鍵派發
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-stone-500 font-normal">跨身分加總總表、一鍵自動發放獎勵與Excel匯出</div>
-                            </div>
-                          </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                        </button>
-
-                        {/* 5. 官方競賽檔案 */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsProfileMenuOpen(false);
-                            setIsAdminRulesFolderOpen(true);
-                          }}
-                          className="w-full px-2.5 py-2 rounded-xl hover:bg-stone-200 text-stone-900 flex items-center justify-between transition-colors cursor-pointer text-left group bg-white border border-stone-200 shadow-2xs"
-                        >
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-lg bg-stone-900 text-amber-300 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0">
-                              <Folder className="w-3.5 h-3.5 text-amber-300" />
-                            </div>
-                            <div>
-                              <div className="font-black text-stone-900 flex items-center gap-1">
-                                <span>官方競賽檔案</span>
-                                <span className="text-[8px] px-1 py-0.2 rounded-full bg-stone-950 text-amber-300 font-mono font-black">
-                                  機密歸檔
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-stone-500 font-normal">全套官方章程規章與管理員版本歸檔條款</div>
-                            </div>
-                          </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                        </button>
-
-                        {/* 6. 懶人包檔案管理 (存入/刪除) */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsProfileMenuOpen(false);
-                            setIsAdminCheatSheetManagerOpen(true);
-                          }}
-                          className="w-full px-2.5 py-2 rounded-xl hover:bg-amber-100 text-stone-900 flex items-center justify-between transition-colors cursor-pointer text-left group bg-white border border-amber-300 shadow-2xs"
-                        >
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-lg bg-amber-500 text-stone-950 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0 font-black shadow-2xs">
-                              <FolderOpen className="w-3.5 h-3.5 text-stone-950" />
-                            </div>
-                            <div>
-                              <div className="font-black text-stone-900 flex items-center gap-1">
-                                <span>懶人包檔案管理</span>
-                                <span className="text-[8px] px-1.5 py-0.2 rounded-full bg-amber-600 text-white font-mono font-black">
-                                  存入/刪除
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-stone-500 font-normal">直接存入自訂檔案或刪除現有檔案，同步打包下載</div>
-                            </div>
-                          </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                        </button>
+                        ))}
                       </div>
                     )}
 
@@ -7077,6 +6994,7 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
       {/* 2. 管理員專用：提案審核 Modal */}
       {isAdminProposalReviewOpen && (currentUser?.role === 'admin' || currentUser?.accountType === 'admin') && (
         <AdminProposalReviewModal
+          initialSubTab={adminReviewInitialTab}
           isOpen={isAdminProposalReviewOpen}
           onClose={() => setIsAdminProposalReviewOpen(false)}
           onNotify={showToast}

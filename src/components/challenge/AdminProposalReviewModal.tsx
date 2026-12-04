@@ -6,12 +6,14 @@ interface AdminProposalReviewModalProps {
   isOpen: boolean;
   onClose: () => void;
   onNotify?: (title: string, message: string) => void;
+  initialSubTab?: 'metrics' | 'registrations' | 'experts' | 'proposals' | 'awards' | 'certificates' | 'rules_archive';
 }
 
 export const AdminProposalReviewModal: React.FC<AdminProposalReviewModalProps> = ({
   isOpen,
   onClose,
   onNotify,
+  initialSubTab,
 }) => {
   if (!isOpen) return null;
 
@@ -27,14 +29,14 @@ export const AdminProposalReviewModal: React.FC<AdminProposalReviewModalProps> =
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-black text-base sm:text-lg text-stone-900">
-                  創星季提案審核中心
+                  創星季管理後台
                 </h3>
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300">
-                  提案上架審查
+                  審核・決選・公布
                 </span>
               </div>
               <p className="text-xs text-stone-500 mt-0.5">
-                審查徵點子 (痛點) 與想解方 (企劃提案)，執行核准刊登或退回，核准時自動撥付大使推薦獎勵。
+                依流程處理報名與提案審核、決選名次、公布結果與獎勵發放。
               </p>
             </div>
           </div>
@@ -52,7 +54,7 @@ export const AdminProposalReviewModal: React.FC<AdminProposalReviewModalProps> =
         {/* 內容主體 */}
         <div className="flex-1 p-4 sm:p-6 overflow-y-auto">
           <CompetitionAdminReviewTab
-            initialSubTab="proposals"
+            initialSubTab={initialSubTab || 'registrations'}
             onNotify={onNotify}
             onClose={onClose}
           />

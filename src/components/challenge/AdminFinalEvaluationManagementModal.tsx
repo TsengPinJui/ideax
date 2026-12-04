@@ -245,6 +245,12 @@ export const AdminFinalEvaluationManagementModal: React.FC<AdminFinalEvaluationM
 
   // 執行競賽相關獎勵之自動化發放 (現金自動入帳、點數自動配發、站內信自動推送、創之星徽章自動授予)
   const handleDistributeAllRewards = async () => {
+    // 已改由「決選與公布」統一處理（伺服器端計算、每筆只入帳一次），避免重複發放
+    const DISABLED = true as boolean;
+    if (DISABLED) {
+      triggerToast('此功能已停用：請改用「決選與公布」頁的點數發放（公布時自動入帳、每筆只發一次）。');
+      return;
+    }
     if (isDistributingRewards) return;
     const totalCashSum = rewardsSummary.reduce((acc, r) => acc + r.totalCash, 0);
     const totalPointsSum = rewardsSummary.reduce((acc, r) => acc + r.totalPoints, 0);
@@ -824,7 +830,7 @@ export const AdminFinalEvaluationManagementModal: React.FC<AdminFinalEvaluationM
                     title="系統自動將現金入帳、配發平台點數、推播獲獎站內信、授予創之星徽章並寫入審計流水"
                   >
                     <Zap className="w-3.5 h-3.5 text-stone-950 fill-stone-950" />
-                    <span>{isDistributingRewards ? '自動發放執行中...' : '⚡ 一鍵自動化發放全體競賽獎勵'}</span>
+                    <span>{'已改由「決選與公布」發放'}</span>
                   </button>
 
                   <button
