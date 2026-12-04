@@ -41,6 +41,17 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#334',
+    version: 'v4.9.48',
+    releaseDate: '2026.12.04',
+    releaseTime: '21:46',
+    author: 'IdeaX 核心工程團隊',
+    summary: '獎狀與參賽證明改為正式版面',
+    changes: [
+      '獎狀與參賽證明改為正式公文版面：雙框紋飾、字號、「茲證明○○○君」本文、主辦單位落款與朱紅印記，並以創星季主視覺淡化作為背景',
+    ],
+  },
+  {
     seqNumber: '#333',
     version: 'v4.9.47',
     releaseDate: '2026.12.04',
@@ -4134,6 +4145,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#334** | **v4.9.48** | 2026.12.04 | 21:46 | IdeaX 創點子核心 | 獎狀與參賽證明改為正式版面 |
 | **#333** | **v4.9.47** | 2026.12.04 | 21:43 | IdeaX 創點子核心 | 獎項名稱與推廣大使條件依辦法修正 |
 | **#332** | **v4.9.46** | 2026.12.04 | 21:40 | IdeaX 創點子核心 | 獎狀直式新設計，公布時同步發放點數獎勵 |
 | **#331** | **v4.9.45** | 2026.12.04 | 21:33 | IdeaX 創點子核心 | 證明與獎狀於 12/16 公布結果時同步開放 |
