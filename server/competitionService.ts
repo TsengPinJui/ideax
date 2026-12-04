@@ -2894,11 +2894,11 @@ function effectiveIssuedAt(state: CertificateReleaseState): string {
 }
 
 const AWARD_META: Record<CertificateAwardKey, { title: string; reward: string }> = {
-  champion: { title: '冠軍', reward: 'NT$20,000 現金 ＋ 8,000 點平台點數（效期 180 日）＋ 官方「創之星」最高榮譽徽章（總價值 NT$30,000）' },
-  runner_up: { title: '亞軍', reward: 'NT$6,000 現金 ＋ 3,200 點平台點數（效期 180 日）＋ 官方「創之星」榮譽徽章（總價值 NT$10,000）' },
-  third: { title: '季軍', reward: 'NT$3,000 現金 ＋ 1,600 點平台點數（效期 180 日）＋ 官方「創之星」榮譽徽章（總價值 NT$5,000）' },
-  pain_point_adoption_top3: { title: '痛點採用獎（前三名採用）', reward: '價值 NT$1,500 等值好禮（含 1,200 點提問金）' },
-  pain_point_adoption_top10: { title: '痛點採用獎（前 4～10 名採用）', reward: '價值 NT$500 好禮（含 400 點提問金，效期 60 日）' },
+  champion: { title: '冠軍大獎', reward: 'NT$20,000 現金 ＋ 8,000 點平台點數（效期 180 日）＋ 官方「創之星」最高榮譽徽章（總價值 NT$30,000）' },
+  runner_up: { title: '亞軍殊榮', reward: 'NT$6,000 現金 ＋ 3,200 點平台點數（效期 180 日）＋ 官方「創之星」榮譽徽章（總價值 NT$10,000）' },
+  third: { title: '季軍殊榮', reward: 'NT$3,000 現金 ＋ 1,600 點平台點數（效期 180 日）＋ 官方「創之星」榮譽徽章（總價值 NT$5,000）' },
+  pain_point_adoption_top3: { title: '痛點採用好禮', reward: '價值 NT$1,500 等值好禮（含 1,200 點提問金）' },
+  pain_point_adoption_top10: { title: '痛點採用好禮', reward: '價值 NT$500 好禮（含 400 點提問金，效期 60 日）' },
   pain_point_submit: { title: '痛點提出獎', reward: '200 點 IdeaX 創點子平台點數（價值 NT$250，效期 60 日）' },
 };
 
