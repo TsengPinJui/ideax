@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#348',
+    version: 'v5.0.8',
+    releaseDate: '2026.12.04',
+    releaseTime: '23:31',
+    author: 'IdeaX 核心工程團隊',
+    summary: '創星季管理員功能列重新整理',
+    changes: [
+      '管理員功能列分為日常審核、決選與公布、會員與數據、檔案與規章四組，各功能分工明確',
+      '舊版「獎勵統計與派發」的一鍵發放已停用，統一由「決選與公布」處理，避免重複發放',
+    ],
+  },
+  {
     seqNumber: '#347',
     version: 'v5.0.7',
     releaseDate: '2026.12.04',
@@ -4297,6 +4309,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#348** | **v5.0.8** | 2026.12.04 | 23:31 | IdeaX 創點子核心 | 創星季管理員功能列重新整理 |
 | **#347** | **v5.0.7** | 2026.12.04 | 23:19 | IdeaX 創點子核心 | 後台功能列依作業流程重新編排 |
 | **#346** | **v5.0.6** | 2026.12.04 | 23:17 | IdeaX 創點子核心 | 通知信手動勾選確認與寄出時間 |
 | **#345** | **v5.0.5** | 2026.12.04 | 23:13 | IdeaX 創點子核心 | 結果通知信可一次全部寄出 |
