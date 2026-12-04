@@ -29,13 +29,13 @@ export interface RewardGrant {
 }
 
 const POINTS: Record<string, { points: number; days: number; label: string }> = {
-  champion: { points: 8000, days: 180, label: '冠軍' },
-  runner_up: { points: 3200, days: 180, label: '亞軍' },
-  third: { points: 1600, days: 180, label: '季軍' },
-  pain_point_adoption_top3: { points: 1200, days: 60, label: '痛點採用獎（前三名採用）' },
-  pain_point_adoption_top10: { points: 400, days: 60, label: '痛點採用獎（前 4～10 名採用）' },
+  champion: { points: 8000, days: 180, label: '冠軍大獎' },
+  runner_up: { points: 3200, days: 180, label: '亞軍殊榮' },
+  third: { points: 1600, days: 180, label: '季軍殊榮' },
+  pain_point_adoption_top3: { points: 1200, days: 60, label: '痛點採用好禮（前 1～3 名採用）' },
+  pain_point_adoption_top10: { points: 400, days: 60, label: '痛點採用好禮（前 4～10 名採用）' },
   pain_point_submit: { points: 200, days: 60, label: '痛點提出獎' },
-  ambassador: { points: 300, days: 60, label: '推廣大使推薦獎勵' },
+  ambassador: { points: 300, days: 60, label: '推廣大使推薦獎' },
 };
 
 export function rewardsOpenNow(state: { released: boolean }): boolean {
@@ -91,7 +91,8 @@ export async function computeRewardGrants(certs?: CompetitionCertificate[]): Pro
       const r = d.data() || {};
       const owner = ownerByCode.get(String(r.ambassadorCode || '').trim().toUpperCase());
       const prop = propById.get(String(r.proposalId || ''));
-      if (!owner || !prop || prop.status !== 'approved') return;
+      // 只計「解方提案」審核通過者，不含單純痛點提出
+      if (!owner || !prop || prop.status !== 'approved' || prop.stage !== 'solution') return;
       if (owner.userId === prop.authorId) return; // 不可推薦自己的提案
       const dedupe = `${owner.userId}:${r.proposalId}`;
       if (seen.has(dedupe)) return;

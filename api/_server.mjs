@@ -136901,11 +136901,11 @@ var init_competitionService = __esm({
     CERT_SETTINGS_DOC = { col: "competition_settings", id: "certificates" };
     CERTIFICATE_OPEN_AT = "2026-12-16T00:00:00+08:00";
     AWARD_META = {
-      champion: { title: "\u51A0\u8ECD", reward: "NT$20,000 \u73FE\u91D1 \uFF0B 8,000 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u6700\u9AD8\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$30,000\uFF09" },
-      runner_up: { title: "\u4E9E\u8ECD", reward: "NT$6,000 \u73FE\u91D1 \uFF0B 3,200 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$10,000\uFF09" },
-      third: { title: "\u5B63\u8ECD", reward: "NT$3,000 \u73FE\u91D1 \uFF0B 1,600 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$5,000\uFF09" },
-      pain_point_adoption_top3: { title: "\u75DB\u9EDE\u63A1\u7528\u734E\uFF08\u524D\u4E09\u540D\u63A1\u7528\uFF09", reward: "\u50F9\u503C NT$1,500 \u7B49\u503C\u597D\u79AE\uFF08\u542B 1,200 \u9EDE\u63D0\u554F\u91D1\uFF09" },
-      pain_point_adoption_top10: { title: "\u75DB\u9EDE\u63A1\u7528\u734E\uFF08\u524D 4\uFF5E10 \u540D\u63A1\u7528\uFF09", reward: "\u50F9\u503C NT$500 \u597D\u79AE\uFF08\u542B 400 \u9EDE\u63D0\u554F\u91D1\uFF0C\u6548\u671F 60 \u65E5\uFF09" },
+      champion: { title: "\u51A0\u8ECD\u5927\u734E", reward: "NT$20,000 \u73FE\u91D1 \uFF0B 8,000 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u6700\u9AD8\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$30,000\uFF09" },
+      runner_up: { title: "\u4E9E\u8ECD\u6B8A\u69AE", reward: "NT$6,000 \u73FE\u91D1 \uFF0B 3,200 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$10,000\uFF09" },
+      third: { title: "\u5B63\u8ECD\u6B8A\u69AE", reward: "NT$3,000 \u73FE\u91D1 \uFF0B 1,600 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$5,000\uFF09" },
+      pain_point_adoption_top3: { title: "\u75DB\u9EDE\u63A1\u7528\u597D\u79AE", reward: "\u50F9\u503C NT$1,500 \u7B49\u503C\u597D\u79AE\uFF08\u542B 1,200 \u9EDE\u63D0\u554F\u91D1\uFF09" },
+      pain_point_adoption_top10: { title: "\u75DB\u9EDE\u63A1\u7528\u597D\u79AE", reward: "\u50F9\u503C NT$500 \u597D\u79AE\uFF08\u542B 400 \u9EDE\u63D0\u554F\u91D1\uFF0C\u6548\u671F 60 \u65E5\uFF09" },
       pain_point_submit: { title: "\u75DB\u9EDE\u63D0\u51FA\u734E", reward: "200 \u9EDE IdeaX \u5275\u9EDE\u5B50\u5E73\u53F0\u9EDE\u6578\uFF08\u50F9\u503C NT$250\uFF0C\u6548\u671F 60 \u65E5\uFF09" }
     };
   }
@@ -171457,13 +171457,13 @@ async function grantCompetitionRewardPoints(g) {
 
 // server/competitionRewards.ts
 var POINTS = {
-  champion: { points: 8e3, days: 180, label: "\u51A0\u8ECD" },
-  runner_up: { points: 3200, days: 180, label: "\u4E9E\u8ECD" },
-  third: { points: 1600, days: 180, label: "\u5B63\u8ECD" },
-  pain_point_adoption_top3: { points: 1200, days: 60, label: "\u75DB\u9EDE\u63A1\u7528\u734E\uFF08\u524D\u4E09\u540D\u63A1\u7528\uFF09" },
-  pain_point_adoption_top10: { points: 400, days: 60, label: "\u75DB\u9EDE\u63A1\u7528\u734E\uFF08\u524D 4\uFF5E10 \u540D\u63A1\u7528\uFF09" },
+  champion: { points: 8e3, days: 180, label: "\u51A0\u8ECD\u5927\u734E" },
+  runner_up: { points: 3200, days: 180, label: "\u4E9E\u8ECD\u6B8A\u69AE" },
+  third: { points: 1600, days: 180, label: "\u5B63\u8ECD\u6B8A\u69AE" },
+  pain_point_adoption_top3: { points: 1200, days: 60, label: "\u75DB\u9EDE\u63A1\u7528\u597D\u79AE\uFF08\u524D 1\uFF5E3 \u540D\u63A1\u7528\uFF09" },
+  pain_point_adoption_top10: { points: 400, days: 60, label: "\u75DB\u9EDE\u63A1\u7528\u597D\u79AE\uFF08\u524D 4\uFF5E10 \u540D\u63A1\u7528\uFF09" },
   pain_point_submit: { points: 200, days: 60, label: "\u75DB\u9EDE\u63D0\u51FA\u734E" },
-  ambassador: { points: 300, days: 60, label: "\u63A8\u5EE3\u5927\u4F7F\u63A8\u85A6\u734E\u52F5" }
+  ambassador: { points: 300, days: 60, label: "\u63A8\u5EE3\u5927\u4F7F\u63A8\u85A6\u734E" }
 };
 function rewardsOpenNow(state) {
   return Boolean(state.released) && Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime();
@@ -171513,7 +171513,7 @@ async function computeRewardGrants(certs) {
       const r2 = d.data() || {};
       const owner = ownerByCode.get(String(r2.ambassadorCode || "").trim().toUpperCase());
       const prop = propById.get(String(r2.proposalId || ""));
-      if (!owner || !prop || prop.status !== "approved") return;
+      if (!owner || !prop || prop.status !== "approved" || prop.stage !== "solution") return;
       if (owner.userId === prop.authorId) return;
       const dedupe = `${owner.userId}:${r2.proposalId}`;
       if (seen.has(dedupe)) return;
@@ -176409,7 +176409,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "4.9.46";
+var APP_VERSION = "4.9.47";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#333',
+    version: 'v4.9.47',
+    releaseDate: '2026.12.04',
+    releaseTime: '21:43',
+    author: 'IdeaX 核心工程團隊',
+    summary: '競賽獎項名稱與推廣大使獎勵條件依競賽辦法修正',
+    changes: [
+      '獎狀與獎勵清單的獎項名稱改為冠軍大獎、亞軍殊榮、季軍殊榮、痛點採用好禮、推廣大使推薦獎',
+      '推廣大使推薦獎只計推薦「解方提案」審核通過者，不含單純痛點提出',
+    ],
+  },
+  {
     seqNumber: '#332',
     version: 'v4.9.46',
     releaseDate: '2026.12.04',
@@ -4122,6 +4134,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#333** | **v4.9.47** | 2026.12.04 | 21:43 | IdeaX 創點子核心 | 獎項名稱與推廣大使條件依辦法修正 |
 | **#332** | **v4.9.46** | 2026.12.04 | 21:40 | IdeaX 創點子核心 | 獎狀直式新設計，公布時同步發放點數獎勵 |
 | **#331** | **v4.9.45** | 2026.12.04 | 21:33 | IdeaX 創點子核心 | 證明與獎狀於 12/16 公布結果時同步開放 |
 | **#330** | **v4.9.44** | 2026.12.04 | 21:27 | IdeaX 創點子核心 | 參賽證明與獎狀自動產生，確認名次後開放下載 |
