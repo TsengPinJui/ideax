@@ -50,6 +50,9 @@ import {
   getCertificateReleaseState,
   setCertificateReleaseState,
   CERTIFICATE_OPEN_AT,
+  matchDefaultRanking,
+  applyDefaultRanking,
+  saveDefaultRankingFromText,
 } from './competitionService';
 import { StarSeasonStage, StarSeasonTrack, COMPETITION_POINTS_CONFIG, DEFAULT_COMPETITION_SCHEDULE } from '../src/types/competition';
 import { isKnownEmbeddableHost } from '../src/utils/embedPlatforms';
@@ -1606,7 +1609,11 @@ router.get('/admin/certificates', async (req: Request, res: Response) => {
       console.warn('[certificates] notify list failed:', e?.message);
     }
     res.set('Cache-Control', 'private, no-store');
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured() });
+    let defaultRanking: any[] = [];
+    try {
+      defaultRanking = await matchDefaultRanking();
+    } catch {}
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured(), defaultRanking });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1641,6 +1648,30 @@ router.post('/admin/certificates/distribute', async (req: Request, res: Response
     if (!admin) return;
     const distribution = await distributeCompetitionRewards('admin_manual');
     res.json({ success: true, distribution });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：儲存預設決選結果（只存在後台資料庫）
+router.post('/admin/certificates/default-ranking', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const items = await saveDefaultRankingFromText(admin.uid, String(req.body?.text || ''));
+    res.json({ success: true, count: items.length });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：立即套用預設名次（初評版）
+router.post('/admin/certificates/apply-default', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const result = await applyDefaultRanking(admin.uid);
+    res.json({ success: true, result });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

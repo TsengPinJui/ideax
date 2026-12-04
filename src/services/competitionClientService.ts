@@ -623,6 +623,7 @@ export async function fetchAdminCertificates(): Promise<{
   rewards: AdminRewardGrant[];
   notifications: AdminNotifyItem[];
   mailerConfigured: boolean;
+  defaultRanking: AdminDefaultRankItem[];
 }> {
   const data = await authedJson('/api/competition/admin/certificates');
   return {
@@ -632,6 +633,7 @@ export async function fetchAdminCertificates(): Promise<{
     rewards: data.rewards || [],
     notifications: data.notifications || [],
     mailerConfigured: Boolean(data.mailerConfigured),
+    defaultRanking: data.defaultRanking || [],
   };
 }
 
@@ -697,4 +699,26 @@ export async function sendResultNotifications(opts: { userId?: string; force?: b
 /** 管理員：上傳證書圖檔（JPEG base64）供通知信附件 */
 export async function uploadCertificateFile(certNo: string, contentBase64: string): Promise<void> {
   await authedJson('/api/competition/admin/certificates/files', { method: 'POST', body: JSON.stringify({ certNo, contentBase64 }) });
+}
+
+export interface AdminDefaultRankItem {
+  rank: number;
+  label: string;
+  author: string;
+  scores: { innovation: number; completeness: number; feasibility: number; business: number; total: number };
+  proposalId?: string;
+  proposalTitle?: string;
+  sourcePainPointTitle?: string;
+}
+
+/** 管理員：立即套用預設名次（初評版） */
+export async function applyDefaultRankingNow(): Promise<{ applied: number; missing: string[] }> {
+  const data = await authedJson('/api/competition/admin/certificates/apply-default', { method: 'POST' });
+  return data.result || { applied: 0, missing: [] };
+}
+
+/** 管理員：儲存預設決選結果（每行 名次|標題關鍵字|作者|創新|完整|可行|商業） */
+export async function saveDefaultRankingText(text: string): Promise<number> {
+  const data = await authedJson('/api/competition/admin/certificates/default-ranking', { method: 'POST', body: JSON.stringify({ text }) });
+  return data.count || 0;
 }

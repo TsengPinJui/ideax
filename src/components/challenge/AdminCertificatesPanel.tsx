@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Download, FileText, Loader2, Lock, RefreshCw, Unlock } from 'lucide-react';
-import { fetchAdminCertificates, setCertificatesReleased, distributeRewardsNow, sendResultNotifications, uploadCertificateFile, type AdminRewardGrant, type AdminNotifyItem, type RewardDistributionResult } from '../../services/competitionClientService';
+import { fetchAdminCertificates, setCertificatesReleased, distributeRewardsNow, sendResultNotifications, uploadCertificateFile, applyDefaultRankingNow, saveDefaultRankingText, type AdminDefaultRankItem, type AdminRewardGrant, type AdminNotifyItem, type RewardDistributionResult } from '../../services/competitionClientService';
 import { downloadCertificate, renderCertificateJpegBase64, type CertificateData } from '../../utils/competitionCertificate';
 
 // 管理員：自動產生參賽證明、獎狀與獎勵清單；確認名次後開放參賽者自行下載
@@ -14,6 +14,8 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
   const [mailerConfigured, setMailerConfigured] = useState(false);
   const [genProgress, setGenProgress] = useState<string>('');
   const [mailBusy, setMailBusy] = useState<string | null>(null);
+  const [defaultRanking, setDefaultRanking] = useState<AdminDefaultRankItem[]>([]);
+  const [applyingDefault, setApplyingDefault] = useState(false);
   const [release, setRelease] = useState<{ released: boolean; releasedAt?: string }>({ released: false });
   const [confirmArmed, setConfirmArmed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -31,6 +33,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         setRewards(r.rewards);
         setNotifications(r.notifications);
         setMailerConfigured(r.mailerConfigured);
+        setDefaultRanking(r.defaultRanking);
         setRelease(r.release);
         if (r.openAt) setOpenAt(r.openAt);
       })
@@ -108,6 +111,20 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
       onToast?.(`❌ ${e?.message || '寄送失敗'}`);
     } finally {
       setMailBusy(null);
+    }
+  };
+
+  const applyDefault = async () => {
+    if (!window.confirm('確定要立即套用預設名次？前十名會寫入決選名次並標記官方確認。')) return;
+    setApplyingDefault(true);
+    try {
+      const r = await applyDefaultRankingNow();
+      onToast?.(`✅ 已套用預設名次 ${r.applied} 件${r.missing.length ? `；找不到：${r.missing.join('、')}` : ''}`);
+      load();
+    } catch (e: any) {
+      onToast?.(`❌ ${e?.message || '套用失敗'}`);
+    } finally {
+      setApplyingDefault(false);
     }
   };
 
@@ -238,6 +255,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         <p className="text-sm text-rose-600">{error}</p>
       ) : (
         <>
+          <DefaultRankingSection items={defaultRanking} applying={applyingDefault} released={release.released} onApply={applyDefault} onSaved={load} onToast={onToast} />
           <NotifySection
             items={notifications}
             mailerConfigured={mailerConfigured}
@@ -577,6 +595,125 @@ function NotifySection({
           ))}
         </div>
       )}
+    </section>
+  );
+}
+
+function DefaultRankingSection({
+  items,
+  applying,
+  released,
+  onApply,
+  onSaved,
+  onToast,
+}: {
+  items: AdminDefaultRankItem[];
+  applying: boolean;
+  released: boolean;
+  onApply: () => void;
+  onSaved: () => void;
+  onToast?: (m: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const n = await saveDefaultRankingText(text);
+      onToast?.(`✅ 已儲存預設結果 ${n} 筆`);
+      setEditing(false);
+      setText('');
+      onSaved();
+    } catch (e: any) {
+      onToast?.(`❌ ${e?.message || '儲存失敗'}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const editor = (
+    <div className="space-y-2">
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={8}
+        placeholder={'每行一筆：名次|提案標題關鍵字|作者|創新|完整|可行|商業\n例：1|某提案|作者名|32|16|18|18'}
+        className="w-full px-3 py-2 rounded-xl border border-stone-200 text-xs font-mono"
+      />
+      <div className="flex gap-2">
+        <button type="button" onClick={save} disabled={saving || !text.trim()} className="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-black cursor-pointer disabled:opacity-60">
+          {saving ? '儲存中…' : '儲存預設結果'}
+        </button>
+        {items.length > 0 && (
+          <button type="button" onClick={() => setEditing(false)} className="px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-bold cursor-pointer">
+            取消
+          </button>
+        )}
+      </div>
+    </div>
+  );
+  if (items.length === 0 || editing) {
+    return (
+      <section className="space-y-2">
+        <h3 className="text-sm font-black text-stone-900">預設決選結果（只存在後台，分數僅管理員可見）</h3>
+        <p className="text-[11px] text-stone-500">貼上預設名次後，12/16 公布時間到若名次未經更動，系統會自動套用並公布。</p>
+        {editor}
+      </section>
+    );
+  }
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h3 className="text-sm font-black text-stone-900">預設決選結果（初評版，分數僅管理員可見）</h3>
+        {!released && (
+          <button type="button" onClick={() => setEditing(true)} className="px-3 py-1.5 rounded-xl border border-stone-200 bg-white text-stone-600 text-xs font-bold cursor-pointer">
+            重新貼上
+          </button>
+        )}
+        {!released && (
+          <button
+            type="button"
+            onClick={onApply}
+            disabled={applying}
+            className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-stone-700 text-xs font-bold cursor-pointer disabled:opacity-60"
+          >
+            {applying ? '套用中…' : '立即套用預設名次'}
+          </button>
+        )}
+      </div>
+      <p className="text-[11px] text-stone-500 leading-relaxed">
+        12/16 00:00 公布時間到時，若尚未有任何經確認的決選名次、也沒有按過「撤回下載」，系統會自動套用以下名次並公布結果（同步開放下載、發放點數與寄送通知）。
+        若要改名次，請在「決選名次與痛點採用獎勵」設定並確認，系統就會改用你的版本。
+      </p>
+      <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white">
+        <table className="w-full text-xs">
+          <thead className="bg-stone-50 text-stone-500">
+            <tr>
+              <th className="text-left px-3 py-2 font-bold">名次</th>
+              <th className="text-left px-3 py-2 font-bold">提案</th>
+              <th className="text-right px-3 py-2 font-bold whitespace-nowrap">創新／完整／可行／商業</th>
+              <th className="text-right px-3 py-2 font-bold">總分</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((it) => (
+              <tr key={it.rank} className="border-t border-stone-100 align-top">
+                <td className="px-3 py-2 font-black text-stone-900 whitespace-nowrap">第 {it.rank} 名</td>
+                <td className="px-3 py-2 text-stone-800">
+                  <span className="font-bold">{it.label}</span>
+                  <span className="text-stone-500">（{it.author}）</span>
+                  {!it.proposalId && <span className="block text-rose-600 font-bold">找不到對應提案，套用時會略過</span>}
+                  {it.sourcePainPointTitle && <span className="block text-stone-400">採用痛點：{it.sourcePainPointTitle}</span>}
+                </td>
+                <td className="px-3 py-2 text-right text-stone-600 whitespace-nowrap">
+                  {it.scores.innovation}／{it.scores.completeness}／{it.scores.feasibility}／{it.scores.business}
+                </td>
+                <td className="px-3 py-2 text-right font-black text-stone-900">{it.scores.total}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
