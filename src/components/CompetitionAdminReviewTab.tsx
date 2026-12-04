@@ -760,123 +760,73 @@ export const CompetitionAdminReviewTab: React.FC<CompetitionAdminReviewTabProps>
 
       {/* 次導覽 Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/60 pt-3">
-        <div className="flex items-center gap-1.5 p-1 bg-stone-100 rounded-2xl border border-stone-200 flex-wrap">
-          {/* 數據總覽與首頁設定 */}
-          <button
-            type="button"
-            onClick={() => setSubTab('metrics')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              subTab === 'metrics'
-                ? 'bg-emerald-600 text-white shadow-2xs'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>數據總覽與首頁公開設定</span>
-          </button>
-
-          {/* 參賽團隊審核 */}
-          <button
-            type="button"
-            onClick={() => setSubTab('registrations')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              subTab === 'registrations'
-                ? 'bg-emerald-600 text-white shadow-2xs'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>參賽團隊報名審核</span>
-            {pendingRegsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-black">
-                {pendingRegsCount}
-              </span>
-            )}
-          </button>
-
-          {/* 專家審核 */}
-          <button
-            type="button"
-            onClick={() => setSubTab('experts')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              subTab === 'experts'
-                ? 'bg-emerald-600 text-white shadow-2xs'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>專家審核 (配發300萬點)</span>
-            {pendingExpertsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-purple-600 text-white text-[10px] font-black">
-                {pendingExpertsCount}
-              </span>
-            )}
-          </button>
-
-          {/* 提案審核 */}
-          <button
-            type="button"
-            onClick={() => setSubTab('proposals')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              subTab === 'proposals'
-                ? 'bg-emerald-600 text-white shadow-2xs'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>競賽提案審核</span>
-            {pendingPropsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-black">
-                {pendingPropsCount}
-              </span>
-            )}
-          </button>
-
-          {/* 決選名次與獎勵 */}
-          <button
-            type="button"
-            onClick={() => setSubTab('awards')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              subTab === 'awards'
-                ? 'bg-emerald-600 text-white shadow-2xs'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>決選名次與痛點採用獎勵</span>
-          </button>
-
-          {/* 參賽證明與獎狀（自動產生，確認名次後開放下載） */}
-          <button
-            type="button"
-            onClick={() => setSubTab('certificates')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              subTab === 'certificates'
-                ? 'bg-emerald-600 text-white shadow-2xs'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>參賽證明與獎狀</span>
-          </button>
-
-          {/* 規章條款封存資料夾（管理員專屬打包存檔） */}
-          <button
-            type="button"
-            onClick={() => setSubTab('rules_archive')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              subTab === 'rules_archive'
-                ? 'bg-amber-400 text-stone-950 font-black shadow-2xs ring-2 ring-amber-500/30'
-                : 'text-stone-700 hover:text-stone-950 hover:bg-stone-200/60'
-            }`}
-            title="查看僅超級管理員可見之全套官方規章條款與辦法歸檔資料夾"
-          >
-            <Folder className="w-3.5 h-3.5 text-amber-600" />
-            <span>📁 規章條款存檔資料夾</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-950 text-amber-300 font-mono font-black">
-              機密
-            </span>
-          </button>
+        {/* 依作業流程分組：審核 → 決選與公布 → 總覽與資料 */}
+        <div className="flex flex-col gap-2 w-full">
+          {([
+            {
+              group: '① 競賽期間審核',
+              hint: '報名、提案與專家資格',
+              tabs: [
+                { key: 'registrations', step: '1', label: '報名審核', icon: Users, badge: pendingRegsCount, badgeCls: 'bg-rose-500' },
+                { key: 'proposals', step: '2', label: '提案審核（痛點／創新提案）', icon: FileText, badge: pendingPropsCount, badgeCls: 'bg-rose-500' },
+                { key: 'experts', step: '3', label: '專家資格審核', icon: ShieldCheck, badge: pendingExpertsCount, badgeCls: 'bg-purple-600' },
+              ],
+            },
+            {
+              group: '② 決選與公布',
+              hint: '確認名次後，12/16 公布並發放',
+              tabs: [
+                { key: 'awards', step: '4', label: '決選名次確認', icon: Sparkles, badge: 0, badgeCls: '' },
+                { key: 'certificates', step: '5', label: '公布與發放（證明・點數・通知信）', icon: Award, badge: 0, badgeCls: '' },
+              ],
+            },
+            {
+              group: '③ 總覽與資料',
+              hint: '數據與規章存檔',
+              tabs: [
+                { key: 'metrics', step: '', label: '數據總覽與首頁公開設定', icon: BarChart3, badge: 0, badgeCls: '' },
+                { key: 'rules_archive', step: '', label: '規章條款存檔（機密）', icon: Folder, badge: 0, badgeCls: '' },
+              ],
+            },
+          ] as const).map((g) => (
+            <div key={g.group} className="flex items-start sm:items-center gap-2 flex-col sm:flex-row">
+              <div className="w-full sm:w-36 shrink-0">
+                <p className="text-[11px] font-black text-stone-800">{g.group}</p>
+                <p className="text-[10px] text-stone-400">{g.hint}</p>
+              </div>
+              <div className="flex items-center gap-1.5 p-1 bg-stone-100 rounded-2xl border border-stone-200 flex-wrap">
+                {g.tabs.map((t) => {
+                  const Icon = t.icon;
+                  const active = subTab === t.key;
+                  return (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setSubTab(t.key as typeof subTab)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        active ? 'bg-emerald-600 text-white shadow-2xs' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/60'
+                      }`}
+                    >
+                      {t.step && (
+                        <span
+                          className={`w-4 h-4 rounded-full text-[10px] font-black flex items-center justify-center ${
+                            active ? 'bg-white text-emerald-700' : 'bg-stone-300 text-stone-700'
+                          }`}
+                        >
+                          {t.step}
+                        </span>
+                      )}
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{t.label}</span>
+                      {t.badge > 0 && (
+                        <span className={`px-1.5 py-0.2 rounded-full text-white text-[10px] font-black ${t.badgeCls}`}>{t.badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         {/* 搜尋與狀態過濾器 (在非 metrics、非 awards、非 rules_archive 頁顯示) */}
