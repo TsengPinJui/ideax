@@ -38,6 +38,8 @@ export interface SendMailInput {
   /** Resend 分類標籤，方便在後台篩選 */
   tag?: string;
   replyTo?: string;
+  /** 附件：content 為 base64 */
+  attachments?: Array<{ filename: string; content: string }>;
 }
 
 export async function sendMail(input: SendMailInput): Promise<{ ok: boolean; id?: string; error?: string }> {
@@ -60,6 +62,7 @@ export async function sendMail(input: SendMailInput): Promise<{ ok: boolean; id?
         text: input.text,
         ...(replyTo ? { reply_to: replyTo } : {}),
         ...(input.tag ? { tags: [{ name: 'category', value: input.tag }] } : {}),
+        ...(input.attachments && input.attachments.length ? { attachments: input.attachments } : {}),
       }),
     });
     const data: any = await res.json().catch(() => ({}));

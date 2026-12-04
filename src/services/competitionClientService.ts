@@ -621,9 +621,18 @@ export async function fetchAdminCertificates(): Promise<{
   openAt?: string;
   certificates: CertificateData[];
   rewards: AdminRewardGrant[];
+  notifications: AdminNotifyItem[];
+  mailerConfigured: boolean;
 }> {
   const data = await authedJson('/api/competition/admin/certificates');
-  return { release: data.release || { released: false }, openAt: data.openAt, certificates: data.certificates || [], rewards: data.rewards || [] };
+  return {
+    release: data.release || { released: false },
+    openAt: data.openAt,
+    certificates: data.certificates || [],
+    rewards: data.rewards || [],
+    notifications: data.notifications || [],
+    mailerConfigured: Boolean(data.mailerConfigured),
+  };
 }
 
 /** 管理員：確認名次並開放下載／撤回 */
@@ -662,4 +671,30 @@ export async function setCertificatesReleased(released: boolean): Promise<{ rele
 export async function distributeRewardsNow(): Promise<RewardDistributionResult> {
   const data = await authedJson('/api/competition/admin/certificates/distribute', { method: 'POST' });
   return data.distribution || {};
+}
+
+export interface AdminNotifyItem {
+  userId: string;
+  name: string;
+  email: string | null;
+  certificates: Array<{ certNo: string; title: string; kind: string }>;
+  points: number;
+  subject: string;
+  text: string;
+  mailto: string | null;
+  attachmentsReady: number;
+  status: 'sent' | 'pending' | 'no_email' | 'not_configured' | 'failed';
+  sentAt?: string;
+  error?: string;
+}
+
+/** 管理員：寄送結果通知信（不指定 userId 則寄給所有未寄者） */
+export async function sendResultNotifications(opts: { userId?: string; force?: boolean } = {}): Promise<any> {
+  const data = await authedJson('/api/competition/admin/certificates/notify', { method: 'POST', body: JSON.stringify(opts) });
+  return data.result || {};
+}
+
+/** 管理員：上傳證書圖檔（JPEG base64）供通知信附件 */
+export async function uploadCertificateFile(certNo: string, contentBase64: string): Promise<void> {
+  await authedJson('/api/competition/admin/certificates/files', { method: 'POST', body: JSON.stringify({ certNo, contentBase64 }) });
 }

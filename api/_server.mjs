@@ -52556,7 +52556,7 @@ var require_validator = __commonJS({
     exports.isNonNullObject = isNonNullObject;
     exports.isUid = isUid;
     exports.isPassword = isPassword;
-    exports.isEmail = isEmail;
+    exports.isEmail = isEmail2;
     exports.isPhoneNumber = isPhoneNumber;
     exports.isISODateString = isISODateString;
     exports.isUTCDateString = isUTCDateString;
@@ -52602,7 +52602,7 @@ var require_validator = __commonJS({
     function isPassword(password) {
       return typeof password === "string" && password.length >= 6;
     }
-    function isEmail(email) {
+    function isEmail2(email) {
       if (typeof email !== "string") {
         return false;
       }
@@ -170482,7 +170482,8 @@ async function sendMail(input) {
         html: input.html,
         text: input.text,
         ...replyTo ? { reply_to: replyTo } : {},
-        ...input.tag ? { tags: [{ name: "category", value: input.tag }] } : {}
+        ...input.tag ? { tags: [{ name: "category", value: input.tag }] } : {},
+        ...input.attachments && input.attachments.length ? { attachments: input.attachments } : {}
       })
     });
     const data = await res.json().catch(() => ({}));
@@ -171455,6 +171456,223 @@ async function grantCompetitionRewardPoints(g) {
   });
 }
 
+// server/competitionNotify.ts
+init_competitionService();
+var FILES_COL = "competition_certificate_files";
+var LOG_COL = "competition_notify_log";
+var MAX_FILE_B64 = 95e4;
+async function fsOrThrow() {
+  const svc = await getServiceFirestore();
+  if (!svc) throw new Error("\u4F3A\u670D\u5668\u6C92\u6709\u7BA1\u7406\u6B0A\u9650\uFF08FIREBASE_SERVICE_ACCOUNT\uFF09");
+  return svc.fs;
+}
+var isEmail = (v) => typeof v === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+async function lookupEmail(fs5, userId, regs) {
+  const r2 = regs.get(userId);
+  if (isEmail(r2?.leaderEmail)) return r2.leaderEmail.trim();
+  try {
+    const p = await fs5.collection("user_private").doc(userId).get();
+    if (p.exists && isEmail(p.data()?.email)) return p.data().email.trim();
+  } catch {
+  }
+  try {
+    const u = await fs5.collection("users").doc(userId).get();
+    if (u.exists && isEmail(u.data()?.email)) return u.data().email.trim();
+    const byAuth = await fs5.collection("users").where("authUid", "==", userId).limit(1).get();
+    if (!byAuth.empty) {
+      const id = byAuth.docs[0].id;
+      const p2 = await fs5.collection("user_private").doc(id).get();
+      if (p2.exists && isEmail(p2.data()?.email)) return p2.data().email.trim();
+      if (isEmail(byAuth.docs[0].data()?.email)) return byAuth.docs[0].data().email.trim();
+    }
+  } catch {
+  }
+  return null;
+}
+function buildMessage(name4, certs, points, attachCount) {
+  const site = getSiteUrl();
+  const awards = certs.filter((c) => c.kind === "award");
+  const hasTop3 = awards.some((c) => c.awardKey === "champion" || c.awardKey === "runner_up" || c.awardKey === "third");
+  const subject = awards.length ? "\u3010IdeaX \u5275\u661F\u5B63\u3011\u7AF6\u8CFD\u7D50\u679C\u516C\u5E03\uFF5C\u606D\u559C\u7372\u734E\uFF0C\u734E\u72C0\u8207\u53C3\u8CFD\u8B49\u660E\u5DF2\u958B\u653E\u4E0B\u8F09" : "\u3010IdeaX \u5275\u661F\u5B63\u3011\u7AF6\u8CFD\u7D50\u679C\u516C\u5E03\uFF5C\u60A8\u7684\u53C3\u8CFD\u8B49\u660E\u5DF2\u958B\u653E\u4E0B\u8F09";
+  const certLines = certs.map(
+    (c) => c.kind === "award" ? `\u30FB\u734E\u72C0\uFF1A${c.title}${c.proposalTitle ? `\uFF08${c.proposalTitle}\uFF09` : ""}` : "\u30FB\u53C3\u8CFD\u8B49\u660E"
+  );
+  const lines = [
+    `${name4} \u60A8\u597D\uFF1A`,
+    "",
+    `\u611F\u8B1D\u60A8\u53C3\u52A0\u300CIdeaX \u5275\u9EDE\u5B50\u30FB\u5275\u661F\u5B63 2026\u300D\u5275\u65B0\u7AF6\u8CFD\u3002\u7AF6\u8CFD\u7D50\u679C\u5DF2\u6B63\u5F0F\u516C\u5E03${awards.length ? "\uFF0C\u606D\u559C\u60A8\u7372\u734E\uFF01" : "\u3002"}`,
+    "",
+    "\u60A8\u7684\u8B49\u660E\u6587\u4EF6\uFF1A",
+    ...certLines,
+    "",
+    ...points > 0 ? [`\u7AF6\u8CFD\u9EDE\u6578\u734E\u52F5\u5171 ${points.toLocaleString()} \u9EDE\u5DF2\u5165\u5E33\u81F3\u60A8\u7684 IdeaX \u5E73\u53F0\u5E33\u6236\u3002`, ""] : [],
+    ...hasTop3 ? ["\u524D\u4E09\u540D\u4E4B\u73FE\u91D1\u734E\u91D1\u5C07\u7531\u4E3B\u8FA6\u55AE\u4F4D\u53E6\u884C\u806F\u7E6B\u9818\u734E\u4E8B\u5B9C\uFF08\u4F9D\u6CD5\u9700\u63D0\u4F9B\u8EAB\u5206\u8B49\u660E\u8207\u53F0\u7063\u9280\u884C\u5E33\u6236\u8CC7\u6599\uFF09\u3002", ""] : [],
+    attachCount > 0 ? `\u672C\u4FE1\u5DF2\u9644\u4E0A\u60A8\u7684\u8B49\u660E\u6587\u4EF6\u5716\u6A94\uFF1B\u4E5F\u53EF\u96A8\u6642\u767B\u5165 ${site} \u2192 \u5275\u661F\u5B63 \u2192 \u500B\u4EBA\u9078\u55AE\u300C\u53C3\u8CFD\u8B49\u660E\u8207\u734E\u72C0\u300D\u4E0B\u8F09\u3002` : `\u8ACB\u767B\u5165 ${site} \u2192 \u5275\u661F\u5B63 \u2192 \u500B\u4EBA\u9078\u55AE\u300C\u53C3\u8CFD\u8B49\u660E\u8207\u734E\u72C0\u300D\u4E0B\u8F09\u3002`,
+    "",
+    "\u5982\u6709\u4EFB\u4F55\u554F\u984C\uFF0C\u6B61\u8FCE\u76F4\u63A5\u56DE\u8986\u6B64\u4FE1\u3002",
+    "",
+    "IdeaX \u5275\u9EDE\u5B50\u5718\u968A",
+    site
+  ];
+  const text = lines.join("\n");
+  const html = renderLayout({
+    preheader: awards.length ? "\u606D\u559C\u7372\u734E\uFF01\u734E\u72C0\u8207\u53C3\u8CFD\u8B49\u660E\u5DF2\u958B\u653E\u4E0B\u8F09" : "\u60A8\u7684\u53C3\u8CFD\u8B49\u660E\u5DF2\u958B\u653E\u4E0B\u8F09",
+    heading: awards.length ? "\u{1F3C6} \u5275\u661F\u5B63\u7AF6\u8CFD\u7D50\u679C\u516C\u5E03\uFF1A\u606D\u559C\u7372\u734E" : "\u5275\u661F\u5B63\u7AF6\u8CFD\u7D50\u679C\u516C\u5E03",
+    bodyHtml: `<p style="margin:0 0 10px 0;">${escapeHtml(name4)} \u60A8\u597D\uFF1A</p>
+      <p style="margin:0 0 10px 0;">\u611F\u8B1D\u60A8\u53C3\u52A0\u300CIdeaX \u5275\u9EDE\u5B50\u30FB\u5275\u661F\u5B63 2026\u300D\u5275\u65B0\u7AF6\u8CFD\u3002\u7AF6\u8CFD\u7D50\u679C\u5DF2\u6B63\u5F0F\u516C\u5E03${awards.length ? "\uFF0C<b>\u606D\u559C\u60A8\u7372\u734E\uFF01</b>" : "\u3002"}</p>
+      <div style="margin:14px 0;padding:14px 16px;border-radius:14px;background:#FFF8E6;border:1px solid #F5DFA0;">
+        <p style="margin:0 0 6px 0;font-weight:800;color:#7A5C22;">\u60A8\u7684\u8B49\u660E\u6587\u4EF6</p>
+        <p style="margin:0;color:#3F3A30;">${certLines.map(escapeHtml).join("<br>")}</p>
+      </div>
+      ${points > 0 ? `<p style="margin:0 0 10px 0;">\u7AF6\u8CFD\u9EDE\u6578\u734E\u52F5\u5171 <b>${points.toLocaleString()} \u9EDE</b> \u5DF2\u5165\u5E33\u81F3\u60A8\u7684 IdeaX \u5E73\u53F0\u5E33\u6236\u3002</p>` : ""}
+      ${hasTop3 ? '<p style="margin:0 0 10px 0;">\u524D\u4E09\u540D\u4E4B\u73FE\u91D1\u734E\u91D1\u5C07\u7531\u4E3B\u8FA6\u55AE\u4F4D\u53E6\u884C\u806F\u7E6B\u9818\u734E\u4E8B\u5B9C\uFF08\u4F9D\u6CD5\u9700\u63D0\u4F9B\u8EAB\u5206\u8B49\u660E\u8207\u53F0\u7063\u9280\u884C\u5E33\u6236\u8CC7\u6599\uFF09\u3002</p>' : ""}
+      <p style="margin:0;">${attachCount > 0 ? "\u672C\u4FE1\u5DF2\u9644\u4E0A\u60A8\u7684\u8B49\u660E\u6587\u4EF6\u5716\u6A94\uFF1B\u4E5F\u53EF\u96A8\u6642" : "\u8ACB"}\u767B\u5165\u7DB2\u7AD9\uFF0C\u65BC\u5275\u661F\u5B63\u500B\u4EBA\u9078\u55AE\u300C\u53C3\u8CFD\u8B49\u660E\u8207\u734E\u72C0\u300D\u4E0B\u8F09\u3002</p>`,
+    button: { label: "\u524D\u5F80\u4E0B\u8F09\u8B49\u660E", url: `${site}/challenge` },
+    footerNote: "\u5982\u6709\u4EFB\u4F55\u554F\u984C\uFF0C\u6B61\u8FCE\u76F4\u63A5\u56DE\u8986\u6B64\u4FE1\u3002"
+  });
+  return { subject, text, html };
+}
+function mailtoLink(email, subject, text) {
+  if (!email) return null;
+  return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+}
+async function collectRecipients(grants) {
+  const fs5 = await fsOrThrow();
+  const certs = await computeAllCertificates();
+  const byUser = /* @__PURE__ */ new Map();
+  certs.forEach((c) => byUser.set(c.userId, [...byUser.get(c.userId) || [], c]));
+  const pointsByUser = /* @__PURE__ */ new Map();
+  (grants || []).forEach((g) => {
+    if (g.status === "granted" || g.status === void 0) pointsByUser.set(g.userId, (pointsByUser.get(g.userId) || 0) + g.points);
+  });
+  const regs = /* @__PURE__ */ new Map();
+  try {
+    const snap = await fs5.collection("competition_participant_registrations").get();
+    snap.forEach((d) => {
+      const r2 = d.data() || {};
+      regs.set(String(r2.userId || d.id), r2);
+    });
+  } catch {
+  }
+  return { fs: fs5, byUser, pointsByUser, regs };
+}
+async function loadAttachments(fs5, certs) {
+  const out = [];
+  for (const c of certs) {
+    try {
+      const d = await fs5.collection(FILES_COL).doc(c.certNo).get();
+      const b64 = d.exists ? String(d.data()?.contentBase64 || "") : "";
+      if (b64) out.push({ filename: `\u5275\u661F\u5B63_${c.kind === "award" ? "\u734E\u72C0_" + c.title : "\u53C3\u8CFD\u8B49\u660E"}_${c.certNo}.jpg`, content: b64 });
+    } catch {
+    }
+  }
+  return out;
+}
+async function buildNotifyItems(grants) {
+  const { fs: fs5, byUser, pointsByUser, regs } = await collectRecipients(grants);
+  const logs = /* @__PURE__ */ new Map();
+  try {
+    const snap = await fs5.collection(LOG_COL).get();
+    snap.forEach((d) => logs.set(d.id, d.data()));
+  } catch {
+  }
+  const fileIds = /* @__PURE__ */ new Set();
+  try {
+    const snap = await fs5.collection(FILES_COL).select("certNo").get();
+    snap.forEach((d) => fileIds.add(d.id));
+  } catch {
+    try {
+      const snap = await fs5.collection(FILES_COL).get();
+      snap.forEach((d) => fileIds.add(d.id));
+    } catch {
+    }
+  }
+  const items = [];
+  for (const [userId, certs] of byUser) {
+    const name4 = certs.find((c) => c.recipientName)?.recipientName || "\u53C3\u8CFD\u8005";
+    const email = await lookupEmail(fs5, userId, regs);
+    const attachmentsReady = certs.filter((c) => fileIds.has(c.certNo)).length;
+    const points = pointsByUser.get(userId) || 0;
+    const msg = buildMessage(name4, certs, points, attachmentsReady);
+    const log = logs.get(userId);
+    items.push({
+      userId,
+      name: name4,
+      email,
+      certificates: certs.map((c) => ({ certNo: c.certNo, title: c.title, kind: c.kind })),
+      points,
+      subject: msg.subject,
+      text: msg.text,
+      mailto: mailtoLink(email, msg.subject, msg.text),
+      attachmentsReady,
+      status: log?.status || (email ? isMailerConfigured() ? "pending" : "not_configured" : "no_email"),
+      sentAt: log?.sentAt,
+      error: log?.error
+    });
+  }
+  return items.sort((a, b) => (b.certificates.some((c) => c.kind === "award") ? 1 : 0) - (a.certificates.some((c) => c.kind === "award") ? 1 : 0));
+}
+async function sendCompetitionNotifications(opts) {
+  const result = { sent: 0, already: 0, noEmail: 0, notConfigured: 0, failed: 0 };
+  if (Date.now() < new Date(CERTIFICATE_OPEN_AT).getTime()) return { ...result, skipped: "\u5C1A\u672A\u5230\u516C\u5E03\u6642\u9593" };
+  const { fs: fs5, byUser, pointsByUser, regs } = await collectRecipients(opts.grants);
+  for (const [userId, certs] of byUser) {
+    if (opts.onlyUserId && userId !== opts.onlyUserId) continue;
+    const logRef = fs5.collection(LOG_COL).doc(userId);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    try {
+      const prev = await logRef.get();
+      if (prev.exists && prev.data()?.status === "sent" && !opts.force) {
+        result.already++;
+        continue;
+      }
+      const email = await lookupEmail(fs5, userId, regs);
+      if (!email) {
+        result.noEmail++;
+        await logRef.set({ userId, status: "no_email", checkedAt: now, trigger: opts.trigger }, { merge: true });
+        continue;
+      }
+      if (!isMailerConfigured()) {
+        result.notConfigured++;
+        await logRef.set({ userId, status: "not_configured", checkedAt: now, trigger: opts.trigger }, { merge: true });
+        continue;
+      }
+      const name4 = certs.find((c) => c.recipientName)?.recipientName || "\u53C3\u8CFD\u8005";
+      const attachments = await loadAttachments(fs5, certs);
+      const msg = buildMessage(name4, certs, pointsByUser.get(userId) || 0, attachments.length);
+      const r2 = await sendMail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, tag: "competition_result", attachments });
+      if (r2.ok) {
+        result.sent++;
+        await logRef.set({ userId, status: "sent", sentAt: now, attachments: attachments.length, mailId: r2.id || null, trigger: opts.trigger, error: null }, { merge: true });
+      } else {
+        result.failed++;
+        await logRef.set({ userId, status: "failed", error: r2.error || "unknown", checkedAt: now, trigger: opts.trigger }, { merge: true });
+      }
+    } catch (e2) {
+      result.failed++;
+      try {
+        await logRef.set({ userId, status: "failed", error: String(e2?.message || e2), checkedAt: now, trigger: opts.trigger }, { merge: true });
+      } catch {
+      }
+    }
+  }
+  return result;
+}
+var certNoCache = null;
+async function saveCertificateFile(certNo, contentBase64) {
+  const no = String(certNo || "").trim().toUpperCase();
+  const b64 = String(contentBase64 || "").replace(/^data:image\/jpeg;base64,/, "");
+  if (!/^ISS26-[PA]-[0-9A-F]{10}$/.test(no)) throw new Error("\u8B49\u66F8\u7DE8\u865F\u4E0D\u6B63\u78BA");
+  if (!b64.startsWith("/9j/")) throw new Error("\u53EA\u63A5\u53D7 JPEG \u5716\u6A94");
+  if (b64.length > MAX_FILE_B64) throw new Error("\u5716\u6A94\u904E\u5927");
+  if (!certNoCache || Date.now() - certNoCache.at > 6e4) {
+    certNoCache = { at: Date.now(), set: new Set((await computeAllCertificates()).map((c) => c.certNo)) };
+  }
+  if (!certNoCache.set.has(no)) throw new Error("\u67E5\u7121\u6B64\u8B49\u66F8");
+  const fs5 = await fsOrThrow();
+  await fs5.collection(FILES_COL).doc(no).set({ certNo: no, contentBase64: b64, contentType: "image/jpeg", updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+}
+
 // server/competitionRewards.ts
 var POINTS = {
   champion: { points: 8e3, days: 180, label: "\u51A0\u8ECD\u5927\u734E" },
@@ -171468,7 +171686,7 @@ var POINTS = {
 function rewardsOpenNow(state) {
   return Boolean(state.released) && Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime();
 }
-async function fsOrThrow() {
+async function fsOrThrow2() {
   const svc = await getServiceFirestore();
   if (!svc) throw new Error("\u4F3A\u670D\u5668\u6C92\u6709\u7BA1\u7406\u6B0A\u9650\uFF08FIREBASE_SERVICE_ACCOUNT\uFF09\uFF0C\u7121\u6CD5\u767C\u653E\u9EDE\u6578");
   return svc.fs;
@@ -171493,7 +171711,7 @@ async function computeRewardGrants(certs) {
     });
   }
   try {
-    const fs5 = await fsOrThrow();
+    const fs5 = await fsOrThrow2();
     const [refSnap, acctSnap, propSnap] = await Promise.all([
       fs5.collection("competition_ambassador_referrals").get(),
       fs5.collection("competition_accounts").get(),
@@ -171536,7 +171754,7 @@ async function computeRewardGrants(certs) {
 }
 async function attachGrantStatus(grants) {
   try {
-    const fs5 = await fsOrThrow();
+    const fs5 = await fsOrThrow2();
     const snap = await fs5.collection("competition_reward_grants").get();
     const byId = /* @__PURE__ */ new Map();
     snap.forEach((d) => byId.set(String(d.data()?.grantId || ""), d.data()));
@@ -171555,7 +171773,7 @@ async function distributeCompetitionRewards(trigger) {
   if (!rewardsOpenNow(state)) return { granted: 0, already: 0, noUser: 0, failed: 0, skipped: "\u5C1A\u672A\u78BA\u8A8D\u540D\u6B21\u6216\u672A\u5230\u516C\u5E03\u6642\u9593" };
   if (running) return running;
   running = (async () => {
-    const fs5 = await fsOrThrow();
+    const fs5 = await fsOrThrow2();
     const grants = await computeRewardGrants();
     let granted = 0, already = 0, noUser = 0, failed = 0;
     const openMs = Math.max(new Date(CERTIFICATE_OPEN_AT).getTime(), state.releasedAt ? new Date(state.releasedAt).getTime() : 0);
@@ -171593,14 +171811,20 @@ async function distributeCompetitionRewards(trigger) {
         }
       }
     }
+    let notify = null;
+    try {
+      notify = await sendCompetitionNotifications({ grants: await attachGrantStatus(grants), trigger });
+    } catch (e2) {
+      notify = { error: String(e2?.message || e2) };
+    }
     try {
       await fs5.collection("competition_settings").doc("certificates").set(
-        { rewardsLastRunAt: (/* @__PURE__ */ new Date()).toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger } },
+        { rewardsLastRunAt: (/* @__PURE__ */ new Date()).toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger }, notifyLastResult: notify },
         { merge: true }
       );
     } catch {
     }
-    return { granted, already, noUser, failed };
+    return { granted, already, noUser, failed, notify };
   })();
   try {
     return await running;
@@ -171616,12 +171840,13 @@ async function maybeAutoDistributeRewards(trigger = "auto") {
   try {
     const state = await getCertificateReleaseState();
     if (!rewardsOpenNow(state)) return;
-    const fs5 = await fsOrThrow();
+    const fs5 = await fsOrThrow2();
     const snap = await fs5.collection("competition_settings").doc("certificates").get();
     const d = snap.exists ? snap.data() : {};
     const last = d?.rewardsLastResult;
     const doneAfterRelease = d?.rewardsLastRunAt && state.releasedAt && d.rewardsLastRunAt > state.releasedAt;
-    if (doneAfterRelease && last && !last.failed && !last.noUser && (d.rewardsLastRunAt || "") > (d.rewardsInvalidatedAt || "")) return;
+    const notifyDone = d?.notifyLastResult && !d.notifyLastResult.failed && !d.notifyLastResult.error && !d.notifyLastResult.skipped;
+    if (doneAfterRelease && notifyDone && last && !last.failed && !last.noUser && (d.rewardsLastRunAt || "") > (d.rewardsInvalidatedAt || "")) return;
     await distributeCompetitionRewards(trigger);
   } catch (e2) {
     console.warn("[competitionRewards] auto distribute failed:", e2?.message);
@@ -172872,8 +173097,14 @@ router.get("/admin/certificates", async (req, res) => {
     await maybeAutoDistributeRewards("admin");
     const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
     const rewards = await attachGrantStatus(await computeRewardGrants(certificates));
+    let notifications = [];
+    try {
+      notifications = await buildNotifyItems(rewards);
+    } catch (e2) {
+      console.warn("[certificates] notify list failed:", e2?.message);
+    }
     res.set("Cache-Control", "private, no-store");
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured() });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -172905,6 +173136,29 @@ router.post("/admin/certificates/distribute", async (req, res) => {
     res.json({ success: true, distribution });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/notify", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const userId = typeof req.body?.userId === "string" ? req.body.userId : void 0;
+    const force = Boolean(req.body?.force);
+    const grants = await attachGrantStatus(await computeRewardGrants());
+    const result = await sendCompetitionNotifications({ grants, onlyUserId: userId, force, trigger: "admin_manual" });
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/files", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await saveCertificateFile(req.body?.certNo, req.body?.contentBase64);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
   }
 });
 router.get("/cron/distribute-rewards", async (req, res) => {
@@ -176409,7 +176663,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "4.9.48";
+var APP_VERSION = "4.9.49";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

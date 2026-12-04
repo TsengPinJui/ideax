@@ -12,6 +12,7 @@ import {
   type CompetitionCertificate,
 } from './competitionService';
 import { grantCompetitionRewardPoints } from './pointsLedger';
+import { sendCompetitionNotifications } from './competitionNotify';
 
 export interface RewardGrant {
   grantId: string;
@@ -134,7 +135,7 @@ let running: Promise<any> | null = null;
 let lastAutoRun = 0;
 
 /** 發放全部尚未入帳的獎勵點數（冪等，可重複執行） */
-export async function distributeCompetitionRewards(trigger: string): Promise<{ granted: number; already: number; noUser: number; failed: number; skipped?: string }> {
+export async function distributeCompetitionRewards(trigger: string): Promise<{ granted: number; already: number; noUser: number; failed: number; skipped?: string; notify?: any }> {
   const state = await getCertificateReleaseState();
   if (!rewardsOpenNow(state)) return { granted: 0, already: 0, noUser: 0, failed: 0, skipped: '尚未確認名次或未到公布時間' };
   if (running) return running;
@@ -173,13 +174,20 @@ export async function distributeCompetitionRewards(trigger: string): Promise<{ g
         } catch {}
       }
     }
+    // 點數入帳後同步寄送結果通知信（已寄過者不重寄）
+    let notify: any = null;
+    try {
+      notify = await sendCompetitionNotifications({ grants: await attachGrantStatus(grants), trigger });
+    } catch (e: any) {
+      notify = { error: String(e?.message || e) };
+    }
     try {
       await fs.collection('competition_settings').doc('certificates').set(
-        { rewardsLastRunAt: new Date().toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger } },
+        { rewardsLastRunAt: new Date().toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger }, notifyLastResult: notify },
         { merge: true }
       );
     } catch {}
-    return { granted, already, noUser, failed };
+    return { granted, already, noUser, failed, notify };
   })();
   try {
     return await running;
@@ -205,7 +213,8 @@ export async function maybeAutoDistributeRewards(trigger = 'auto'): Promise<void
     const d = snap.exists ? snap.data() : {};
     const last = d?.rewardsLastResult;
     const doneAfterRelease = d?.rewardsLastRunAt && state.releasedAt && d.rewardsLastRunAt > state.releasedAt;
-    if (doneAfterRelease && last && !last.failed && !last.noUser && (d.rewardsLastRunAt || '') > (d.rewardsInvalidatedAt || '')) return;
+    const notifyDone = d?.notifyLastResult && !d.notifyLastResult.failed && !d.notifyLastResult.error && !d.notifyLastResult.skipped;
+    if (doneAfterRelease && notifyDone && last && !last.failed && !last.noUser && (d.rewardsLastRunAt || '') > (d.rewardsInvalidatedAt || '')) return;
     await distributeCompetitionRewards(trigger);
   } catch (e: any) {
     console.warn('[competitionRewards] auto distribute failed:', e?.message);

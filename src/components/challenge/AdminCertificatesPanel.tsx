@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Download, FileText, Loader2, Lock, RefreshCw, Unlock } from 'lucide-react';
-import { fetchAdminCertificates, setCertificatesReleased, distributeRewardsNow, type AdminRewardGrant, type RewardDistributionResult } from '../../services/competitionClientService';
-import { downloadCertificate, type CertificateData } from '../../utils/competitionCertificate';
+import { fetchAdminCertificates, setCertificatesReleased, distributeRewardsNow, sendResultNotifications, uploadCertificateFile, type AdminRewardGrant, type AdminNotifyItem, type RewardDistributionResult } from '../../services/competitionClientService';
+import { downloadCertificate, renderCertificateJpegBase64, type CertificateData } from '../../utils/competitionCertificate';
 
 // 管理員：自動產生參賽證明、獎狀與獎勵清單；確認名次後開放參賽者自行下載
 export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: string) => void }) {
@@ -10,6 +10,10 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
   const [certs, setCerts] = useState<CertificateData[]>([]);
   const [rewards, setRewards] = useState<AdminRewardGrant[]>([]);
   const [distributing, setDistributing] = useState(false);
+  const [notifications, setNotifications] = useState<AdminNotifyItem[]>([]);
+  const [mailerConfigured, setMailerConfigured] = useState(false);
+  const [genProgress, setGenProgress] = useState<string>('');
+  const [mailBusy, setMailBusy] = useState<string | null>(null);
   const [release, setRelease] = useState<{ released: boolean; releasedAt?: string }>({ released: false });
   const [confirmArmed, setConfirmArmed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -25,6 +29,8 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
       .then((r) => {
         setCerts(r.certificates);
         setRewards(r.rewards);
+        setNotifications(r.notifications);
+        setMailerConfigured(r.mailerConfigured);
         setRelease(r.release);
         if (r.openAt) setOpenAt(r.openAt);
       })
@@ -67,6 +73,44 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
   };
 
   // 證書日期：公布結果日（12/16）或之後的確認日
+  // 預先產生所有證書圖檔並上傳，公布時通知信會自動附上
+  const generateFiles = async () => {
+    const list = certs;
+    let ok = 0;
+    for (let i = 0; i < list.length; i++) {
+      setGenProgress(`產生中 ${i + 1}/${list.length}…`);
+      try {
+        const b64 = await renderCertificateJpegBase64(list[i], issuedAt);
+        await uploadCertificateFile(list[i].certNo, b64);
+        ok++;
+      } catch (e: any) {
+        onToast?.(`❌ ${list[i].recipientName}：${e?.message || '圖檔產生失敗'}`);
+      }
+    }
+    setGenProgress('');
+    onToast?.(`✅ 已產生 ${ok}/${list.length} 份證書圖檔，公布時會附在通知信中`);
+    load();
+  };
+
+  const sendMail = async (userId?: string, force?: boolean) => {
+    setMailBusy(userId || 'all');
+    try {
+      const r = await sendResultNotifications({ userId, force });
+      if (r.skipped) onToast?.(`ℹ️ ${r.skipped}`);
+      else
+        onToast?.(
+          `✉️ 已寄出 ${r.sent || 0} 封${r.already ? `、先前已寄 ${r.already}` : ''}${r.noEmail ? `、無信箱 ${r.noEmail}` : ''}${
+            r.notConfigured ? `、寄信服務未設定 ${r.notConfigured}` : ''
+          }${r.failed ? `、失敗 ${r.failed}` : ''}`
+        );
+      load();
+    } catch (e: any) {
+      onToast?.(`❌ ${e?.message || '寄送失敗'}`);
+    } finally {
+      setMailBusy(null);
+    }
+  };
+
   const runDistribute = async () => {
     setDistributing(true);
     try {
@@ -194,6 +238,16 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         <p className="text-sm text-rose-600">{error}</p>
       ) : (
         <>
+          <NotifySection
+            items={notifications}
+            mailerConfigured={mailerConfigured}
+            canSend={release.released && openReached}
+            genProgress={genProgress}
+            mailBusy={mailBusy}
+            onGenerate={generateFiles}
+            onSend={sendMail}
+            onToast={onToast}
+          />
           <RewardsTable
             rewards={rewards}
             canDistribute={release.released && openReached}
@@ -374,6 +428,153 @@ function RewardsTable({
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function NotifySection({
+  items,
+  mailerConfigured,
+  canSend,
+  genProgress,
+  mailBusy,
+  onGenerate,
+  onSend,
+  onToast,
+}: {
+  items: AdminNotifyItem[];
+  mailerConfigured: boolean;
+  canSend: boolean;
+  genProgress: string;
+  mailBusy: string | null;
+  onGenerate: () => void;
+  onSend: (userId?: string, force?: boolean) => void;
+  onToast?: (m: string) => void;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const statusText: Record<string, string> = {
+    sent: '已寄出',
+    pending: '待寄送',
+    no_email: '找不到信箱',
+    not_configured: '寄信服務未設定',
+    failed: '寄送失敗',
+  };
+  const statusCls: Record<string, string> = {
+    sent: 'bg-emerald-100 text-emerald-800',
+    pending: 'bg-stone-100 text-stone-600',
+    no_email: 'bg-rose-100 text-rose-700',
+    not_configured: 'bg-amber-100 text-amber-800',
+    failed: 'bg-rose-100 text-rose-700',
+  };
+  const copy = async (t: string) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      onToast?.('📋 已複製');
+    } catch {
+      onToast?.('❌ 複製失敗，請手動選取文字');
+    }
+  };
+  const sentCount = items.filter((i) => i.status === 'sent').length;
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h3 className="text-sm font-black text-stone-900">
+          結果通知信（{items.length} 位，已寄出 {sentCount}）
+        </h3>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onGenerate}
+            disabled={!!genProgress}
+            className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-stone-700 text-xs font-bold cursor-pointer disabled:opacity-60"
+            title="產生每份證書的圖檔，公布時附在通知信中"
+          >
+            {genProgress || '產生證書圖檔（信件附件）'}
+          </button>
+          {canSend && (
+            <button
+              type="button"
+              onClick={() => onSend()}
+              disabled={mailBusy !== null}
+              className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+            >
+              {mailBusy === 'all' ? '寄送中…' : '寄送未寄出的通知'}
+            </button>
+          )}
+        </div>
+      </div>
+      <p className="text-[11px] text-stone-500 leading-relaxed">
+        公布結果時（12/16 00:00 且已確認名次）會自動寄出通知信；若已產生證書圖檔，信中會附上該收件人的參賽證明與獎狀。
+        {!mailerConfigured && ' 目前尚未設定寄信服務（RESEND_API_KEY），請展開各收件人，用可複製文案或寄送連結手動寄出。'}
+      </p>
+      {items.length === 0 ? (
+        <p className="text-xs text-stone-500">目前沒有收件人。</p>
+      ) : (
+        <div className="space-y-1.5">
+          {items.map((it) => (
+            <div key={it.userId} className="rounded-2xl border border-stone-200 bg-white">
+              <div className="flex items-center gap-2 p-3 text-xs">
+                <div className="min-w-0 flex-1">
+                  <p className="font-black text-stone-900 truncate">
+                    {it.name}
+                    <span className="font-normal text-stone-500">　{it.email || '（無信箱）'}</span>
+                  </p>
+                  <p className="text-stone-500 truncate">
+                    {it.certificates.map((c) => c.title).join('、')}
+                    {it.points > 0 ? `｜${it.points.toLocaleString()} 點` : ''}｜附件 {it.attachmentsReady}/{it.certificates.length}
+                  </p>
+                  {it.error && <p className="text-rose-600 truncate">{it.error}</p>}
+                </div>
+                <span className={`px-2 py-0.5 rounded-full font-bold whitespace-nowrap ${statusCls[it.status] || statusCls.pending}`}>
+                  {statusText[it.status] || it.status}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpen(open === it.userId ? null : it.userId)}
+                  className="px-2 py-1 rounded-lg border border-stone-200 text-stone-700 font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {open === it.userId ? '收合' : '文案'}
+                </button>
+              </div>
+              {open === it.userId && (
+                <div className="border-t border-stone-100 p-3 space-y-2 text-xs">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button type="button" onClick={() => copy(it.subject)} className="px-2 py-1 rounded-lg bg-stone-100 font-bold cursor-pointer">
+                      複製主旨
+                    </button>
+                    <button type="button" onClick={() => copy(it.text)} className="px-2 py-1 rounded-lg bg-stone-100 font-bold cursor-pointer">
+                      複製內文
+                    </button>
+                    {it.email && (
+                      <button type="button" onClick={() => copy(it.email!)} className="px-2 py-1 rounded-lg bg-stone-100 font-bold cursor-pointer">
+                        複製信箱
+                      </button>
+                    )}
+                    {it.mailto && (
+                      <a href={it.mailto} className="px-2 py-1 rounded-lg bg-amber-500 text-white font-black">
+                        寄送連結
+                      </a>
+                    )}
+                    {canSend && mailerConfigured && it.email && (
+                      <button
+                        type="button"
+                        onClick={() => onSend(it.userId, it.status === 'sent')}
+                        disabled={mailBusy !== null}
+                        className="px-2 py-1 rounded-lg bg-stone-900 text-white font-black cursor-pointer disabled:opacity-60"
+                      >
+                        {mailBusy === it.userId ? '寄送中…' : it.status === 'sent' ? '重寄' : '寄送'}
+                      </button>
+                    )}
+                  </div>
+                  <p className="font-bold text-stone-800">{it.subject}</p>
+                  <pre className="whitespace-pre-wrap font-sans text-stone-700 bg-stone-50 rounded-xl p-3 max-h-64 overflow-y-auto">{it.text}</pre>
+                  <p className="text-[11px] text-stone-400">手動寄送時，可在上方各證明的「下載」取得圖檔作為附件。</p>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </section>
