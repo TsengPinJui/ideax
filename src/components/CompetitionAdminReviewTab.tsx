@@ -45,6 +45,7 @@ import {
 } from '../services/rewardAutomationService';
 import { AdminCompetitionRulesArchiveFolder } from './challenge/AdminCompetitionRulesArchiveFolder';
 import { isFakeProposal } from './challenge/StarSeasonView';
+import AdminCertificatesPanel from './challenge/AdminCertificatesPanel';
 import {
   CompetitionRegistrationRecord,
   getCompetitionRegistrations,
@@ -101,7 +102,7 @@ export const CompetitionAdminReviewTab: React.FC<CompetitionAdminReviewTabProps>
     isRaceMode,
   } = useApp();
 
-  const [subTab, setSubTab] = useState<'metrics' | 'registrations' | 'experts' | 'proposals' | 'awards' | 'rules_archive'>(
+  const [subTab, setSubTab] = useState<'metrics' | 'registrations' | 'experts' | 'proposals' | 'awards' | 'certificates' | 'rules_archive'>(
     initialSubTab || 'metrics'
   );
   const [registrations, setRegistrations] = useState<CompetitionRegistrationRecord[]>([]);
@@ -845,6 +846,20 @@ export const CompetitionAdminReviewTab: React.FC<CompetitionAdminReviewTabProps>
             <span>決選名次與痛點採用獎勵</span>
           </button>
 
+          {/* 參賽證明與獎狀（自動產生，確認名次後開放下載） */}
+          <button
+            type="button"
+            onClick={() => setSubTab('certificates')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'certificates'
+                ? 'bg-emerald-600 text-white shadow-2xs'
+                : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>參賽證明與獎狀</span>
+          </button>
+
           {/* 規章條款封存資料夾（管理員專屬打包存檔） */}
           <button
             type="button"
@@ -865,7 +880,7 @@ export const CompetitionAdminReviewTab: React.FC<CompetitionAdminReviewTabProps>
         </div>
 
         {/* 搜尋與狀態過濾器 (在非 metrics、非 awards、非 rules_archive 頁顯示) */}
-        {subTab !== 'metrics' && subTab !== 'awards' && subTab !== 'rules_archive' && (
+        {subTab !== 'metrics' && subTab !== 'awards' && subTab !== 'certificates' && subTab !== 'rules_archive' && (
           <div className="flex items-center gap-2 flex-wrap">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
@@ -1795,6 +1810,8 @@ export const CompetitionAdminReviewTab: React.FC<CompetitionAdminReviewTabProps>
       {/* ========================================================================= */}
       {/* SUB-VIEW 3: 決選名次與痛點採用獎勵 (Awards) */}
       {/* ========================================================================= */}
+      {subTab === 'certificates' && <AdminCertificatesPanel onToast={triggerToast} />}
+
       {subTab === 'awards' && (
         <div className="space-y-4">
           <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1">
@@ -1803,7 +1820,7 @@ export const CompetitionAdminReviewTab: React.FC<CompetitionAdminReviewTabProps>
             </span>
             <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-900/90 leading-relaxed">
               <li>募資排名前 20 名自動獲得入圍決選資格（僅為入圍資格，非最終得獎）。</li>
-              <li>決選由專業評審團進行最終名次評選：冠軍 NT$30,000、亞軍 NT$10,000、季軍 NT$4,000。</li>
+              <li>決選由專業評審團進行最終名次評選：冠軍 NT$30,000、亞軍 NT$10,000、季軍 NT$5,000。</li>
               <li>
                 獲獎解方若採用第一階段痛點，原痛點提出者將共享「價值 NT$1,500 好禮（1,200 點提問金）」，由管理員人工審核通過後撥付。
               </li>

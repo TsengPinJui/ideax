@@ -9,6 +9,7 @@
  */
 
 import { auth, storage } from './firebase';
+import type { CertificateData } from '../utils/competitionCertificate';
 import { compressBase64Image } from '../utils/imageUploadUtils';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
@@ -586,4 +587,48 @@ export async function bindAmbassadorReferralCode(
     body: JSON.stringify({ referralCode }),
   });
   return await res.json();
+}
+
+// =============================================================================
+// 參賽證明與獲獎證書
+// =============================================================================
+
+async function authedJson(url: string, init?: RequestInit): Promise<any> {
+  try {
+    const ready = (auth as any).authStateReady?.();
+    if (ready) await Promise.race([ready, new Promise((r) => setTimeout(r, 5000))]);
+  } catch { /* ignore */ }
+  const res = await fetch(url, { ...(init || {}), headers: { ...(await getAuthHeader()), ...((init && init.headers) || {}) } });
+  let data: any = null;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(`伺服器回應異常（HTTP ${res.status}）`);
+  }
+  if (!res.ok || data?.success === false) throw new Error(data?.error || data?.message || `請求失敗（HTTP ${res.status}）`);
+  return data;
+}
+
+/** 參賽者：取得自己的參賽證明與獎狀（管理員確認名次並開放後才有） */
+export async function fetchMyCertificates(): Promise<{ released: boolean; releasedAt?: string; certificates: CertificateData[] }> {
+  const data = await authedJson('/api/competition/certificates/me');
+  return { released: Boolean(data.released), releasedAt: data.releasedAt, certificates: data.certificates || [] };
+}
+
+/** 管理員：取得全站證明與開放狀態 */
+export async function fetchAdminCertificates(): Promise<{
+  release: { released: boolean; releasedAt?: string; releasedBy?: string };
+  certificates: CertificateData[];
+}> {
+  const data = await authedJson('/api/competition/admin/certificates');
+  return { release: data.release || { released: false }, certificates: data.certificates || [] };
+}
+
+/** 管理員：確認名次並開放下載／撤回 */
+export async function setCertificatesReleased(released: boolean): Promise<{ released: boolean; releasedAt?: string }> {
+  const data = await authedJson('/api/competition/admin/certificates/release', {
+    method: 'POST',
+    body: JSON.stringify({ released }),
+  });
+  return data.release;
 }

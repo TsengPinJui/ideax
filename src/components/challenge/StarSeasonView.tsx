@@ -1,3 +1,4 @@
+import MyCertificatesModal from './MyCertificatesModal';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { STAR_SEASON_SHOWCASE_PROPOSALS, isShowcaseProposal, isShowcaseExample, SHOWCASE_BLOCK_MESSAGE, showcaseLabel } from '../../data/starSeasonShowcaseProposals';
 import {
@@ -657,6 +658,7 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
   const [sortBy, setSortBy] = useState<'funding' | 'likes' | 'comments'>('funding');
 
   // 個人列表與頭像選單狀態
+  const [isMyCertificatesOpen, setIsMyCertificatesOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState<boolean>(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
@@ -2197,6 +2199,7 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 pb-20 selection:bg-amber-300 selection:text-stone-950 font-sans">
+      <MyCertificatesModal isOpen={isMyCertificatesOpen} onClose={() => setIsMyCertificatesOpen(false)} />
       {/* 點擊「痛點」或「創新起點」之字體碎片炸裂掉落全螢幕動態 */}
       <ShatterPageTurnTransition
         isActive={shatterTransition.isActive}
@@ -2847,6 +2850,32 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
                       </button>
                     ) : (
                       <>
+                        {/* 我的參賽證明與獎狀（管理員確認名次並開放後可下載） */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsProfileMenuOpen(false);
+                            setIsMyCertificatesOpen(true);
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold text-stone-700 hover:bg-stone-100 flex items-center justify-between cursor-pointer group transition-all"
+                          title="下載參賽證明與獎狀"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-7 h-7 rounded-lg bg-amber-100/80 text-amber-800 group-hover:bg-amber-200 group-hover:scale-105 flex items-center justify-center shrink-0 transition-all">
+                              <Award className="w-3.5 h-3.5" />
+                            </div>
+                            <div>
+                              <span className="block font-black text-stone-900 group-hover:text-amber-900 transition-colors">
+                                參賽證明與獎狀
+                              </span>
+                              <span className="text-[10px] text-stone-500 font-normal">
+                                公布名次後可下載
+                              </span>
+                            </div>
+                          </div>
+                          <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-amber-700 transition-colors" />
+                        </button>
+
                         {/* 切換帳號 */}
                         <button
                           type="button"
