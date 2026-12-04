@@ -100,13 +100,29 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
   const sendMail = async (userId?: string, force?: boolean) => {
     setMailBusy(userId || 'all');
     try {
-      const r = await sendResultNotifications({ userId, force });
+      // 分批寄送：伺服器每次寄到時間上限就回報剩餘數，這裡自動接續直到寄完
+      const r: any = { sent: 0, already: 0, noEmail: 0, notConfigured: 0, failed: 0, remaining: 0 };
+      for (let round = 0; round < 20; round++) {
+        const x = await sendResultNotifications({ userId, force });
+        if (x.skipped) {
+          r.skipped = x.skipped;
+          break;
+        }
+        r.sent += x.sent || 0;
+        r.noEmail = x.noEmail || 0;
+        r.notConfigured = x.notConfigured || 0;
+        r.failed = x.failed || 0;
+        r.already = x.already || 0;
+        r.remaining = x.remaining || 0;
+        if (!r.remaining) break;
+        onToast?.(`✉️ 已寄出 ${r.sent} 封，剩 ${r.remaining} 封繼續寄送中…`);
+      }
       if (r.skipped) onToast?.(`ℹ️ ${r.skipped}`);
       else
         onToast?.(
           `✉️ 已寄出 ${r.sent || 0} 封${r.already ? `、先前已寄 ${r.already}` : ''}${r.noEmail ? `、無信箱 ${r.noEmail}` : ''}${
             r.notConfigured ? `、寄信服務未設定 ${r.notConfigured}` : ''
-          }${r.failed ? `、失敗 ${r.failed}` : ''}`
+          }${r.failed ? `、失敗 ${r.failed}` : ''}${r.remaining ? `、尚餘 ${r.remaining} 封請再按一次` : ''}`
         );
       load();
     } catch (e: any) {
@@ -525,7 +541,7 @@ function NotifySection({
               disabled={mailBusy !== null}
               className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-black cursor-pointer disabled:opacity-60"
             >
-              {mailBusy === 'all' ? '寄送中…' : '寄送未寄出的通知'}
+              {mailBusy === 'all' ? '寄送中…' : '一次寄出全部未寄通知'}
             </button>
           )}
         </div>

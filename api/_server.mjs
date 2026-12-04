@@ -171765,11 +171765,16 @@ async function buildNotifyItems(grants) {
   return items.sort((a, b) => (b.certificates.some((c) => c.kind === "award") ? 1 : 0) - (a.certificates.some((c) => c.kind === "award") ? 1 : 0));
 }
 async function sendCompetitionNotifications(opts) {
-  const result = { sent: 0, already: 0, noEmail: 0, notConfigured: 0, failed: 0 };
+  const result = { sent: 0, already: 0, noEmail: 0, notConfigured: 0, failed: 0, remaining: 0 };
+  const deadline = Date.now() + (opts.deadlineMs ?? 45e3);
   if (Date.now() < new Date(CERTIFICATE_OPEN_AT).getTime()) return { ...result, skipped: "\u5C1A\u672A\u5230\u516C\u5E03\u6642\u9593" };
   const { fs: fs5, byUser, pointsByUser, regs } = await collectRecipients(opts.grants);
   for (const [userId, certs] of byUser) {
     if (opts.onlyUserId && userId !== opts.onlyUserId) continue;
+    if (Date.now() > deadline) {
+      result.remaining++;
+      continue;
+    }
     const logRef = fs5.collection(LOG_COL).doc(userId);
     const now = (/* @__PURE__ */ new Date()).toISOString();
     try {
@@ -171793,6 +171798,7 @@ async function sendCompetitionNotifications(opts) {
       const attachments = await loadAttachments(fs5, certs);
       const msg = buildMessage(name4, certs, pointsByUser.get(userId) || 0, attachments.length);
       const r2 = await sendMail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, tag: "competition_result", attachments, replyTo: process.env.MAIL_REPLY_TO || "ideax.office@gmail.com" });
+      await new Promise((res) => setTimeout(res, 550));
       if (r2.ok) {
         result.sent++;
         await logRef.set({ userId, status: "sent", sentAt: now, attachments: attachments.length, mailId: r2.id || null, trigger: opts.trigger, error: null }, { merge: true });
@@ -171965,7 +171971,7 @@ async function distributeCompetitionRewards(trigger) {
     }
     let notify = null;
     try {
-      notify = await sendCompetitionNotifications({ grants: await attachGrantStatus(grants), trigger });
+      notify = await sendCompetitionNotifications({ grants: await attachGrantStatus(grants), trigger, deadlineMs: 25e3 });
     } catch (e2) {
       notify = { error: String(e2?.message || e2) };
     }
@@ -172002,7 +172008,7 @@ async function maybeAutoDistributeRewards(trigger = "auto") {
     const d = snap.exists ? snap.data() : {};
     const last = d?.rewardsLastResult;
     const doneAfterRelease = d?.rewardsLastRunAt && state.releasedAt && d.rewardsLastRunAt > state.releasedAt;
-    const notifyDone = d?.notifyLastResult && !d.notifyLastResult.failed && !d.notifyLastResult.error && !d.notifyLastResult.skipped;
+    const notifyDone = d?.notifyLastResult && !d.notifyLastResult.failed && !d.notifyLastResult.error && !d.notifyLastResult.skipped && !d.notifyLastResult.remaining;
     if (doneAfterRelease && notifyDone && last && !last.failed && !last.noUser && (d.rewardsLastRunAt || "") > (d.rewardsInvalidatedAt || "")) return;
     await distributeCompetitionRewards(trigger);
   } catch (e2) {
@@ -176848,7 +176854,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.0.4";
+var APP_VERSION = "5.0.5";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([
