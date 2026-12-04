@@ -41,6 +41,17 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#337',
+    version: 'v4.9.51',
+    releaseDate: '2026.12.04',
+    releaseTime: '22:03',
+    author: 'IdeaX 核心工程團隊',
+    summary: '證書受證人以團隊名稱為主',
+    changes: [
+      '獎狀與參賽證明的受證人改以團隊名稱為主，下方註明（隊長 等人）；個人參賽仍以姓名呈現',
+    ],
+  },
+  {
     seqNumber: '#336',
     version: 'v4.9.50',
     releaseDate: '2026.12.04',
@@ -4170,6 +4181,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#337** | **v4.9.51** | 2026.12.04 | 22:03 | IdeaX 創點子核心 | 證書受證人以團隊名稱為主 |
 | **#336** | **v4.9.50** | 2026.12.04 | 22:01 | IdeaX 創點子核心 | 證書頂部文字 logo、印記改為創點子印 |
 | **#335** | **v4.9.49** | 2026.12.04 | 21:51 | IdeaX 創點子核心 | 公布結果時同步寄送通知信與證書附件 |
 | **#334** | **v4.9.48** | 2026.12.04 | 21:46 | IdeaX 創點子核心 | 獎狀與參賽證明改為正式版面 |

@@ -2873,6 +2873,7 @@ export interface CompetitionCertificate {
   finalRank?: number;
   rewardText?: string; // 依競賽辦法「柒、活動獎項」對應之獎勵內容
   entries?: string[]; // 參賽證明：參賽項目清單
+  teamMemberCount?: number; // 報名之團隊成員數（不含隊長；0 代表個人參賽）
 }
 
 export interface CertificateReleaseState {
@@ -3063,6 +3064,14 @@ export async function computeAllCertificates(): Promise<CompetitionCertificate[]
       proposalTitle: pain.title,
       rewardText: AWARD_META.pain_point_submit.reward,
     });
+  }
+
+  // 附上報名的團隊成員數，證書以「團隊名稱（隊長 等人）」呈現
+  for (const c of out) {
+    const r = regByUser.get(c.userId);
+    if (r && Array.isArray(r.teamMembers)) {
+      c.teamMemberCount = r.teamMembers.filter((m: any) => String(m?.name || '').trim()).length;
+    }
   }
 
   return out;

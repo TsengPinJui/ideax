@@ -136599,6 +136599,12 @@ async function computeAllCertificates() {
       rewardText: AWARD_META.pain_point_submit.reward
     });
   }
+  for (const c of out) {
+    const r2 = regByUser.get(c.userId);
+    if (r2 && Array.isArray(r2.teamMembers)) {
+      c.teamMemberCount = r2.teamMembers.filter((m2) => String(m2?.name || "").trim()).length;
+    }
+  }
   return out;
 }
 async function getMyCertificates(userId) {
@@ -176663,7 +176669,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "4.9.50";
+var APP_VERSION = "4.9.51";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([
