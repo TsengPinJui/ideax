@@ -53,6 +53,7 @@ import {
   matchDefaultRanking,
   applyDefaultRanking,
   saveDefaultRankingFromText,
+  getDefaultPreviewRanks,
 } from './competitionService';
 import { StarSeasonStage, StarSeasonTrack, COMPETITION_POINTS_CONFIG, DEFAULT_COMPETITION_SCHEDULE } from '../src/types/competition';
 import { isKnownEmbeddableHost } from '../src/utils/embedPlatforms';
@@ -1600,7 +1601,10 @@ router.get('/admin/certificates', async (req: Request, res: Response) => {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     await maybeAutoDistributeRewards('admin');
-    const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
+    const previewRanks = await getDefaultPreviewRanks();
+    const [certificates, release] = await Promise.all([computeAllCertificates({ previewRanks }), getCertificateReleaseState()]);
+    const confirmedCerts = await computeAllCertificates();
+    const rankingPreview = certificates.some((c) => c.kind === 'award' && c.finalRank) && !confirmedCerts.some((c) => c.kind === 'award' && c.finalRank);
     const rewards = await attachGrantStatus(await computeRewardGrants(certificates));
     let notifications: any[] = [];
     try {
@@ -1613,7 +1617,7 @@ router.get('/admin/certificates', async (req: Request, res: Response) => {
     try {
       defaultRanking = await matchDefaultRanking();
     } catch {}
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured(), defaultRanking });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured(), defaultRanking, rankingPreview });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
