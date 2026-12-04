@@ -61,7 +61,7 @@ import { isProtectedAnswer, splitAnswerForStorage } from '../src/utils/answerSec
 import { safeFetch } from './safeFetch';
 import { uploadInlineProposalImages } from './proposalImages';
 import { computeRewardGrants, attachGrantStatus, distributeCompetitionRewards, maybeAutoDistributeRewards } from './competitionRewards';
-import { buildNotifyItems, sendCompetitionNotifications, saveCertificateFile } from './competitionNotify';
+import { buildNotifyItems, sendCompetitionNotifications, saveCertificateFile, markNotificationManually } from './competitionNotify';
 import { isMailerConfigured } from './mailer';
 
 const router = Router();
@@ -1693,6 +1693,18 @@ router.post('/admin/certificates/notify', async (req: Request, res: Response) =>
     res.json({ success: true, result });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：手動勾選「已寄出」或取消
+router.post('/admin/certificates/notify-mark', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await markNotificationManually(admin.uid, String(req.body?.userId || ''), Boolean(req.body?.sent));
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
   }
 });
 

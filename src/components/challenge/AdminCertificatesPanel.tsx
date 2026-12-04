@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Download, FileText, Loader2, Lock, RefreshCw, Unlock } from 'lucide-react';
-import { fetchAdminCertificates, setCertificatesReleased, distributeRewardsNow, sendResultNotifications, uploadCertificateFile, applyDefaultRankingNow, saveDefaultRankingText, type AdminDefaultRankItem, type AdminRewardGrant, type AdminNotifyItem, type RewardDistributionResult } from '../../services/competitionClientService';
+import { fetchAdminCertificates, setCertificatesReleased, distributeRewardsNow, sendResultNotifications, uploadCertificateFile, applyDefaultRankingNow, markNotificationSent, saveDefaultRankingText, type AdminDefaultRankItem, type AdminRewardGrant, type AdminNotifyItem, type RewardDistributionResult } from '../../services/competitionClientService';
 import { downloadCertificate, renderCertificateJpegBase64, type CertificateData } from '../../utils/competitionCertificate';
 
 // 管理員：自動產生參賽證明、獎狀與獎勵清單；確認名次後開放參賽者自行下載
@@ -288,6 +288,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
             onGenerate={generateFiles}
             onSend={sendMail}
             onToast={onToast}
+            onMarked={load}
           />
           <RewardsTable
             rewards={rewards}
@@ -484,6 +485,7 @@ function NotifySection({
   onGenerate,
   onSend,
   onToast,
+  onMarked,
 }: {
   items: AdminNotifyItem[];
   mailerConfigured: boolean;
@@ -493,8 +495,31 @@ function NotifySection({
   onGenerate: () => void;
   onSend: (userId?: string, force?: boolean) => void;
   onToast?: (m: string) => void;
+  onMarked: () => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [marking, setMarking] = useState<string | null>(null);
+  const toggleMark = async (it: AdminNotifyItem) => {
+    const next = it.status !== 'sent';
+    setMarking(it.userId);
+    try {
+      await markNotificationSent(it.userId, next);
+      onToast?.(next ? `✅ 已標記 ${it.name} 為已寄出` : `↩️ 已取消 ${it.name} 的已寄出標記`);
+      onMarked();
+    } catch (e: any) {
+      onToast?.(`❌ ${e?.message || '標記失敗'}`);
+    } finally {
+      setMarking(null);
+    }
+  };
+  const fmt = (iso?: string) => {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    } catch {
+      return '';
+    }
+  };
   const statusText: Record<string, string> = {
     sent: '已寄出',
     pending: '待寄送',
@@ -547,7 +572,7 @@ function NotifySection({
         </div>
       </div>
       <p className="text-[11px] text-stone-500 leading-relaxed">
-        公布結果時（12/16 00:00 且已確認名次）會自動寄出通知信；若已產生證書圖檔，信中會附上該收件人的參賽證明與獎狀。
+        公布結果時（12/16 00:00 且已確認名次）會自動寄出通知信；若已產生證書圖檔，信中會附上該收件人的參賽證明與獎狀。手動寄出者可勾選左側方框確認，系統就不會再自動寄送。
         {!mailerConfigured && ' 目前尚未設定寄信服務（RESEND_API_KEY），請展開各收件人，用可複製文案或寄送連結手動寄出。'}
       </p>
       {items.length === 0 ? (
@@ -557,6 +582,15 @@ function NotifySection({
           {items.map((it) => (
             <div key={it.userId} className="rounded-2xl border border-stone-200 bg-white">
               <div className="flex items-center gap-2 p-3 text-xs">
+                <label className="flex items-center shrink-0 cursor-pointer" title="手動確認已寄出（勾選後不會再自動寄送）">
+                  <input
+                    type="checkbox"
+                    checked={it.status === 'sent'}
+                    disabled={marking === it.userId}
+                    onChange={() => toggleMark(it)}
+                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                  />
+                </label>
                 <div className="min-w-0 flex-1">
                   <p className="font-black text-stone-900 truncate">
                     {it.name}
@@ -568,9 +602,12 @@ function NotifySection({
                   </p>
                   {it.error && <p className="text-rose-600 truncate">{it.error}</p>}
                 </div>
-                <span className={`px-2 py-0.5 rounded-full font-bold whitespace-nowrap ${statusCls[it.status] || statusCls.pending}`}>
-                  {statusText[it.status] || it.status}
-                </span>
+                <div className="text-right shrink-0">
+                  <span className={`px-2 py-0.5 rounded-full font-bold whitespace-nowrap ${statusCls[it.status] || statusCls.pending}`}>
+                    {it.status === 'sent' && it.manual ? '已寄出（手動）' : statusText[it.status] || it.status}
+                  </span>
+                  {it.status === 'sent' && it.sentAt && <span className="block text-[10px] text-stone-400 mt-0.5">{fmt(it.sentAt)}</span>}
+                </div>
                 <button
                   type="button"
                   onClick={() => setOpen(open === it.userId ? null : it.userId)}

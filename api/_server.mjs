@@ -171759,7 +171759,8 @@ async function buildNotifyItems(grants) {
       attachmentsReady,
       status: log?.status || (email ? isMailerConfigured() ? "pending" : "not_configured" : "no_email"),
       sentAt: log?.sentAt,
-      error: log?.error
+      error: log?.status === "sent" ? void 0 : log?.error,
+      manual: Boolean(log?.manual)
     });
   }
   return items.sort((a, b) => (b.certificates.some((c) => c.kind === "award") ? 1 : 0) - (a.certificates.some((c) => c.kind === "award") ? 1 : 0));
@@ -171829,6 +171830,17 @@ async function saveCertificateFile(certNo, contentBase64) {
   if (!certNoCache.set.has(no)) throw new Error("\u67E5\u7121\u6B64\u8B49\u66F8");
   const fs5 = await fsOrThrow();
   await fs5.collection(FILES_COL).doc(no).set({ certNo: no, contentBase64: b64, contentType: "image/jpeg", updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+}
+async function markNotificationManually(adminUid, userId, sent) {
+  if (!userId) throw new Error("\u7F3A\u5C11\u6536\u4EF6\u4EBA");
+  const fs5 = await fsOrThrow();
+  const ref = fs5.collection(LOG_COL).doc(String(userId));
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  if (sent) {
+    await ref.set({ userId, status: "sent", manual: true, sentAt: now, markedBy: adminUid, error: null }, { merge: true });
+  } else {
+    await ref.set({ userId, status: "pending", manual: false, sentAt: null, unmarkedBy: adminUid, unmarkedAt: now }, { merge: true });
+  }
 }
 
 // server/competitionRewards.ts
@@ -173340,6 +173352,16 @@ router.post("/admin/certificates/notify", async (req, res) => {
     res.json({ success: true, result });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/notify-mark", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await markNotificationManually(admin.uid, String(req.body?.userId || ""), Boolean(req.body?.sent));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
   }
 });
 router.post("/admin/certificates/files", async (req, res) => {
@@ -176854,7 +176876,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.0.5";
+var APP_VERSION = "5.0.6";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([
