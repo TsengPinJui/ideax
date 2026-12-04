@@ -31,9 +31,9 @@ export interface RewardGrant {
 }
 
 const POINTS: Record<string, { points: number; days: number; label: string }> = {
-  champion: { points: 8000, days: 180, label: '冠軍大獎' },
-  runner_up: { points: 3200, days: 180, label: '亞軍殊榮' },
-  third: { points: 1600, days: 180, label: '季軍殊榮' },
+  champion: { points: 8000, days: 180, label: '冠軍' },
+  runner_up: { points: 3200, days: 180, label: '亞軍' },
+  third: { points: 1600, days: 180, label: '季軍' },
   pain_point_adoption_top3: { points: 1200, days: 60, label: '痛點採用好禮（前 1～3 名採用）' },
   pain_point_adoption_top10: { points: 400, days: 60, label: '痛點採用好禮（前 4～10 名採用）' },
   pain_point_submit: { points: 200, days: 60, label: '痛點提出獎' },
