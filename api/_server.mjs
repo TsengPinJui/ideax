@@ -134498,6 +134498,7 @@ var init_firestore = __esm({
 // server/competitionService.ts
 var competitionService_exports = {};
 __export(competitionService_exports, {
+  CERTIFICATE_OPEN_AT: () => CERTIFICATE_OPEN_AT,
   FieldValue: () => FieldValue3,
   INITIAL_SITE_VISITS_BASE: () => INITIAL_SITE_VISITS_BASE,
   addProposalComment: () => addProposalComment,
@@ -136447,6 +136448,14 @@ async function recordRealPresenceHeartbeat(sessionId, durationSeconds) {
     onlineUsersCount: await getOnlineCount()
   };
 }
+function certificatesOpenNow(state) {
+  return Boolean(state.released) && Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime();
+}
+function effectiveIssuedAt(state) {
+  const openMs = new Date(CERTIFICATE_OPEN_AT).getTime();
+  const relMs = state.releasedAt ? new Date(state.releasedAt).getTime() : 0;
+  return new Date(Math.max(openMs, relMs)).toISOString();
+}
 function makeCertNo(parts, prefix) {
   const h2 = createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 10).toUpperCase();
   return `ISS26-${prefix}-${h2}`;
@@ -136594,18 +136603,18 @@ async function computeAllCertificates() {
 }
 async function getMyCertificates(userId) {
   const state = await getCertificateReleaseState();
-  if (!state.released) return { released: false, certificates: [] };
+  if (!certificatesOpenNow(state)) return { released: false, openAt: CERTIFICATE_OPEN_AT, certificates: [] };
   const all = await computeAllCertificates();
-  return { released: true, releasedAt: state.releasedAt, certificates: all.filter((c) => c.userId === userId) };
+  return { released: true, releasedAt: effectiveIssuedAt(state), openAt: CERTIFICATE_OPEN_AT, certificates: all.filter((c) => c.userId === userId) };
 }
 async function verifyCertificateNo(certNo) {
   const state = await getCertificateReleaseState();
-  if (!state.released) return null;
+  if (!certificatesOpenNow(state)) return null;
   const all = await computeAllCertificates();
   const hit = all.find((c) => c.certNo === String(certNo || "").trim().toUpperCase());
   return hit || null;
 }
-var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, AWARD_META;
+var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META;
 var init_competitionService = __esm({
   "server/competitionService.ts"() {
     init_app();
@@ -136890,6 +136899,7 @@ var init_competitionService = __esm({
     PRESENCE_WINDOW_MS = 5 * 60 * 1e3;
     cachedOnline = { count: 1, at: 0 };
     CERT_SETTINGS_DOC = { col: "competition_settings", id: "certificates" };
+    CERTIFICATE_OPEN_AT = "2026-12-16T00:00:00+08:00";
     AWARD_META = {
       champion: { title: "\u51A0\u8ECD", reward: "NT$20,000 \u73FE\u91D1 \uFF0B 8,000 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u6700\u9AD8\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$30,000\uFF09" },
       runner_up: { title: "\u4E9E\u8ECD", reward: "NT$6,000 \u73FE\u91D1 \uFF0B 3,200 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$10,000\uFF09" },
@@ -172018,7 +172028,7 @@ router.get("/admin/certificates", async (req, res) => {
     if (!admin) return;
     const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
     res.set("Cache-Control", "private, no-store");
-    res.json({ success: true, release, certificates });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -172029,7 +172039,7 @@ router.post("/admin/certificates/release", async (req, res) => {
     if (!admin) return;
     const released = Boolean(req.body?.released);
     const release = await setCertificateReleaseState(admin.uid, released);
-    res.json({ success: true, release });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -176160,7 +176170,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "4.9.44";
+var APP_VERSION = "4.9.45";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

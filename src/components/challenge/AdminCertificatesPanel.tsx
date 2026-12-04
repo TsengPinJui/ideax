@@ -13,6 +13,8 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [openAt, setOpenAt] = useState<string>('2026-12-16T00:00:00+08:00');
+  const openReached = Date.now() >= new Date(openAt).getTime();
 
   const load = () => {
     setLoading(true);
@@ -21,6 +23,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
       .then((r) => {
         setCerts(r.certificates);
         setRelease(r.release);
+        if (r.openAt) setOpenAt(r.openAt);
       })
       .catch((e) => setError(e?.message || '載入失敗'))
       .finally(() => setLoading(false));
@@ -45,7 +48,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
     try {
       const r = await setCertificatesReleased(next);
       setRelease(r);
-      onToast?.(next ? '✅ 已確認名次並開放參賽者下載證明與獎狀' : '🔒 已撤回下載，參賽者暫時無法下載');
+      onToast?.(next ? (openReached ? '✅ 已確認名次並開放參賽者下載證明與獎狀' : '✅ 已確認名次，將於 12/16 00:00 公布結果時自動開放下載') : '🔒 已撤回下載，參賽者暫時無法下載');
     } catch (e: any) {
       onToast?.(`❌ ${e?.message || '設定失敗'}`);
     } finally {
@@ -53,7 +56,12 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
     }
   };
 
-  const issuedAt = release.released ? release.releasedAt : undefined;
+  // 證書日期：公布結果日（12/16）或之後的確認日
+  const issuedAt = (() => {
+    const o = new Date(openAt).getTime();
+    const r = release.released && release.releasedAt ? new Date(release.releasedAt).getTime() : 0;
+    return new Date(Math.max(o, r)).toISOString();
+  })();
   const dl = async (c: CertificateData) => {
     setBusy(c.certNo);
     try {
@@ -107,7 +115,11 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2 font-black text-sm">
             {release.released ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-            {release.released ? '已開放參賽者下載' : '尚未開放：參賽者目前無法下載'}
+            {release.released
+              ? openReached
+                ? '已開放參賽者下載'
+                : '名次已確認：將於 12/16 00:00 公布結果時自動開放下載'
+              : '尚未確認名次：參賽者目前無法下載'}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -138,7 +150,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
           <li>
             決選名次須先在「決選名次與痛點採用獎勵」設定名次並勾選官方確認，才會列入獎狀與獎勵清單。
           </li>
-          <li>按下「確認名次並開放下載」後，參賽者才能在創星季個人選單的「參賽證明與獎狀」下載；沒有參賽資格或未獲獎者無法下載。</li>
+          <li>按下「確認名次並開放下載」後，參賽者要到 12/16 00:00 公布結果時才同步開放下載（創星季個人選單「參賽證明與獎狀」）；沒有參賽資格或未獲獎者無法下載。</li>
           {!hasTop3 && <li className="font-bold">目前尚無已確認的前三名，開放前請先完成名次確認。</li>}
         </ul>
       </div>

@@ -2869,7 +2869,7 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
                                 參賽證明與獎狀
                               </span>
                               <span className="text-[10px] text-stone-500 font-normal">
-                                公布名次後可下載
+                                12/16 公布結果後可下載
                               </span>
                             </div>
                           </div>
