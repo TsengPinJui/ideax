@@ -60,7 +60,20 @@ async function lookupEmail(fs: any, userId: string, regs: Map<string, any>): Pro
 function buildMessage(name: string, certs: CompetitionCertificate[], points: number, attachCount: number) {
   const site = getSiteUrl();
   const awards = certs.filter((c) => c.kind === 'award');
-  const hasTop3 = awards.some((c) => c.awardKey === 'champion' || c.awardKey === 'runner_up' || c.awardKey === 'third');
+  const CASH: Record<string, number> = { champion: 20000, runner_up: 6000, third: 3000 };
+  const cashAwards = awards.filter((c) => c.awardKey && CASH[c.awardKey]);
+  const hasTop3 = cashAwards.length > 0;
+  const cashLines = cashAwards.map((c) => `・${c.title}${c.proposalTitle ? `（${c.proposalTitle}）` : ''}：現金 NT$${CASH[c.awardKey!].toLocaleString()}`);
+  const bankLines = [
+    '【領取現金獎金：請回覆此信提供以下資料】',
+    ...cashLines,
+    '1. 領獎人姓名（須與帳戶戶名相同）',
+    '2. 銀行名稱與分行',
+    '3. 帳號',
+    '4. 存摺封面影本',
+    '5. 身分證正反面影本（依法開立所得稅扣繳憑單使用）',
+    '※ 依競賽辦法，獎金以新台幣匯入中華民國（臺灣）境內金融機構或郵局帳戶，不支援境外帳戶；相關所得稅依法辦理扣繳。',
+  ];
   const subject = awards.length
     ? '【IdeaX 創星季】競賽結果公布｜恭喜獲獎，獎狀與參賽證明已開放下載'
     : '【IdeaX 創星季】競賽結果公布｜您的參賽證明已開放下載';
@@ -76,7 +89,7 @@ function buildMessage(name: string, certs: CompetitionCertificate[], points: num
     ...certLines,
     '',
     ...(points > 0 ? [`競賽點數獎勵共 ${points.toLocaleString()} 點已入帳至您的 IdeaX 平台帳戶。`, ''] : []),
-    ...(hasTop3 ? ['前三名之現金獎金將由主辦單位另行聯繫領獎事宜（依法需提供身分證明與台灣銀行帳戶資料）。', ''] : []),
+    ...(hasTop3 ? [...bankLines, ''] : []),
     attachCount > 0
       ? `本信已附上您的證明文件圖檔；也可隨時登入 ${site} → 創星季 → 個人選單「參賽證明與獎狀」下載。`
       : `請登入 ${site} → 創星季 → 個人選單「參賽證明與獎狀」下載。`,
@@ -97,7 +110,16 @@ function buildMessage(name: string, certs: CompetitionCertificate[], points: num
         <p style="margin:0;color:#3F3A30;">${certLines.map(escapeHtml).join('<br>')}</p>
       </div>
       ${points > 0 ? `<p style="margin:0 0 10px 0;">競賽點數獎勵共 <b>${points.toLocaleString()} 點</b> 已入帳至您的 IdeaX 平台帳戶。</p>` : ''}
-      ${hasTop3 ? '<p style="margin:0 0 10px 0;">前三名之現金獎金將由主辦單位另行聯繫領獎事宜（依法需提供身分證明與台灣銀行帳戶資料）。</p>' : ''}
+      ${
+        hasTop3
+          ? `<div style="margin:14px 0;padding:14px 16px;border-radius:14px;background:#ECFDF5;border:1px solid #A7F3D0;">
+          <p style="margin:0 0 6px 0;font-weight:800;color:#065F46;">領取現金獎金：請回覆此信提供以下資料</p>
+          <p style="margin:0 0 8px 0;color:#047857;">${cashLines.map(escapeHtml).join('<br>')}</p>
+          <p style="margin:0;color:#3F3A30;">1. 領獎人姓名（須與帳戶戶名相同）<br>2. 銀行名稱與分行<br>3. 帳號<br>4. 存摺封面影本<br>5. 身分證正反面影本（依法開立所得稅扣繳憑單使用）</p>
+          <p style="margin:8px 0 0 0;font-size:13px;color:#6B6455;">依競賽辦法，獎金以新台幣匯入中華民國（臺灣）境內金融機構或郵局帳戶，不支援境外帳戶；相關所得稅依法辦理扣繳。</p>
+        </div>`
+          : ''
+      }
       <p style="margin:0;">${attachCount > 0 ? '本信已附上您的證明文件圖檔；也可隨時' : '請'}登入網站，於創星季個人選單「參賽證明與獎狀」下載。</p>`,
     button: { label: '前往下載證明', url: `${site}/challenge` },
     footerNote: '如有任何問題，歡迎直接回覆此信。',
@@ -216,7 +238,7 @@ export async function sendCompetitionNotifications(opts: { grants?: RewardGrant[
       const name = certs.find((c) => c.recipientName)?.recipientName || '參賽者';
       const attachments = await loadAttachments(fs, certs);
       const msg = buildMessage(name, certs, pointsByUser.get(userId) || 0, attachments.length);
-      const r = await sendMail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, tag: 'competition_result', attachments });
+      const r = await sendMail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, tag: 'competition_result', attachments, replyTo: process.env.MAIL_REPLY_TO || 'ideax.office@gmail.com' });
       if (r.ok) {
         result.sent++;
         await logRef.set({ userId, status: 'sent', sentAt: now, attachments: attachments.length, mailId: r.id || null, trigger: opts.trigger, error: null }, { merge: true });
