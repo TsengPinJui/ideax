@@ -41,6 +41,17 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#338',
+    version: 'v4.9.52',
+    releaseDate: '2026.12.04',
+    releaseTime: '22:10',
+    author: 'IdeaX 核心工程團隊',
+    summary: '移除創星季首頁右上角提案圖片輪播',
+    changes: [
+      '創星季首頁主視覺右上角的「提案圖片輪播」已移除',
+    ],
+  },
+  {
     seqNumber: '#337',
     version: 'v4.9.51',
     releaseDate: '2026.12.04',
@@ -4181,6 +4192,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#338** | **v4.9.52** | 2026.12.04 | 22:10 | IdeaX 創點子核心 | 移除創星季首頁提案圖片輪播 |
 | **#337** | **v4.9.51** | 2026.12.04 | 22:03 | IdeaX 創點子核心 | 證書受證人以團隊名稱為主 |
 | **#336** | **v4.9.50** | 2026.12.04 | 22:01 | IdeaX 創點子核心 | 證書頂部文字 logo、印記改為創點子印 |
 | **#335** | **v4.9.49** | 2026.12.04 | 21:51 | IdeaX 創點子核心 | 公布結果時同步寄送通知信與證書附件 |

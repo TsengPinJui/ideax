@@ -121,7 +121,6 @@ import { JudgeFullPage } from './JudgeFullPage';
 import { AmbassadorFullPage } from './AmbassadorFullPage';
 import { ExploreProposalsFullPage } from './ExploreProposalsFullPage';
 import { ProposalDetailFullPage } from './ProposalDetailFullPage';
-import { ProposalHeroCarousel } from './ProposalHeroCarousel';
 import { CompetitionFooter } from './CompetitionFooter';
 import { AdminCompetitionRulesArchiveFolder } from './AdminCompetitionRulesArchiveFolder';
 import { AdminCheatSheetFileManagerModal } from './AdminCheatSheetFileManagerModal';
@@ -2988,16 +2987,6 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
       {/* 創星季 主視覺 Banner：主色調黃色，上方淡黃漸層到綠色漸層，白色基底，無黑色 */}
       <div className="relative overflow-hidden bg-gradient-to-b from-amber-100/80 via-amber-50/40 via-emerald-50/60 to-emerald-100/70 border-b border-emerald-200/80 pt-6 pb-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          {/* 右上角空白區塊放上提案上傳的圖片輪播（僅在提案公開階段顯示） */}
-          {stageInfo.activeStage >= 2 && homepageAllProposals.length > 0 && (
-            <div className="hidden xl:block absolute right-4 lg:right-6 top-0 z-20">
-              <ProposalHeroCarousel
-                proposals={proposals.filter((p) => !isFakeProposal(p))}
-                onSelectProposal={(p) => navigateToSubView('proposal', p.id)}
-              />
-            </div>
-          )}
-
           <div className="text-center max-w-3xl mx-auto space-y-4">
             {/* 3. 大標語：參考原創比賽海報風格（微傾斜動態、三行大字體交錯錯開排版、手繪粉紅與黃綠油漆筆刷、向前運動斜體感） */}
             <div className="pt-4 pb-2 flex justify-center overflow-visible">
