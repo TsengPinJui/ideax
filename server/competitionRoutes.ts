@@ -44,6 +44,11 @@ import {
   getRealSiteTrafficStats,
   recordRealSiteVisit,
   recordRealPresenceHeartbeat,
+  computeAllCertificates,
+  getMyCertificates,
+  verifyCertificateNo,
+  getCertificateReleaseState,
+  setCertificateReleaseState,
 } from './competitionService';
 import { StarSeasonStage, StarSeasonTrack, COMPETITION_POINTS_CONFIG, DEFAULT_COMPETITION_SCHEDULE } from '../src/types/competition';
 import { isKnownEmbeddableHost } from '../src/utils/embedPlatforms';
@@ -584,6 +589,7 @@ router.post('/admin/confirm-award', async (req: Request, res: Response) => {
       finalRank,
       awardConfirmed: Boolean(awardConfirmed),
       adoptedSourceApproved: Boolean(adoptedSourceApproved),
+      adminEmail: authUser.emailVerified ? authUser.email : undefined,
     });
 
     res.json(result);
@@ -1530,6 +1536,77 @@ router.post('/site-traffic/heartbeat', async (req: Request, res: Response) => {
     const durationSeconds = Number(req.body?.durationSeconds) || Number(req.body?.durationDelta) || 0;
     const result = await recordRealPresenceHeartbeat(sessionId, durationSeconds);
     res.json({ success: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
+// 參賽證明與獲獎證書
+// ============================================================================
+
+// 參賽者：取得自己可下載的證明（伺服器判定資格；管理員確認名次並開放後才有資料）
+router.get('/certificates/me', async (req: Request, res: Response) => {
+  try {
+    const authUser = await verifyAuthToken(req.headers.authorization);
+    if (!authUser) return res.status(401).json({ success: false, error: '請先登入' });
+    const result = await getMyCertificates(authUser.uid);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 公開查驗證書編號（證書上印有查驗網址）
+router.get('/certificates/verify/:certNo', async (req: Request, res: Response) => {
+  const esc = (v: any) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
+  try {
+    const cert = await verifyCertificateNo(req.params.certNo);
+    res.set('Cache-Control', 'no-store');
+    if (!String(req.headers.accept || '').includes('text/html')) {
+      return res.json({
+        success: true,
+        valid: Boolean(cert),
+        certificate: cert
+          ? { certNo: cert.certNo, kind: cert.kind, title: cert.title, recipientName: cert.recipientName, teamName: cert.teamName, proposalTitle: cert.proposalTitle }
+          : null,
+      });
+    }
+    const body = cert
+      ? `<h1 style="color:#047857">✓ 證書有效</h1>
+         <p><b>證書編號</b>：${esc(cert.certNo)}</p>
+         <p><b>類別</b>：${esc(cert.kind === 'award' ? '獲獎證書' : '參賽證明')}${cert.kind === 'award' ? '・' + esc(cert.title) : ''}</p>
+         <p><b>受證人</b>：${esc(cert.recipientName)}${cert.teamName ? '（' + esc(cert.teamName) + '）' : ''}</p>
+         ${cert.proposalTitle ? `<p><b>作品</b>：${esc(cert.proposalTitle)}</p>` : ''}`
+      : `<h1 style="color:#b91c1c">查無此證書</h1><p>證書編號 ${esc(req.params.certNo)} 不存在或尚未開放查驗。</p>`;
+    res.type('html').send(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>創星季證書查驗｜IdeaX 創點子</title></head><body style="font-family:system-ui,'Noto Sans TC',sans-serif;max-width:560px;margin:48px auto;padding:0 16px;color:#1c1917;line-height:1.7">${body}<p style="color:#78716c;font-size:13px;margin-top:32px">IdeaX 創點子團隊・創星季 2026 證書查驗</p></body></html>`);
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：預覽／產生全站證明（不受開放下載限制）＋目前開放狀態
+router.get('/admin/certificates', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, release, certificates });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：確認名次並開放參賽者下載（或撤回）
+router.post('/admin/certificates/release', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const released = Boolean(req.body?.released);
+    const release = await setCertificateReleaseState(admin.uid, released);
+    res.json({ success: true, release });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

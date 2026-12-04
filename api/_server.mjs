@@ -43890,7 +43890,7 @@ var require_websocket = __commonJS({
     var http3 = __require("http");
     var net2 = __require("net");
     var tls = __require("tls");
-    var { randomBytes: randomBytes3, createHash: createHash3 } = __require("crypto");
+    var { randomBytes: randomBytes3, createHash: createHash4 } = __require("crypto");
     var { Duplex, Readable: Readable2 } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -44558,7 +44558,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest2 = createHash3("sha1").update(key + GUID).digest("base64");
+        const digest2 = createHash4("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest2) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -44927,7 +44927,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter = __require("events");
     var http3 = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash3 } = __require("crypto");
+    var { createHash: createHash4 } = __require("crypto");
     var extension2 = require_extension();
     var PerMessageDeflate2 = require_permessage_deflate();
     var subprotocol2 = require_subprotocol();
@@ -45234,7 +45234,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest2 = createHash3("sha1").update(key + GUID).digest("base64");
+        const digest2 = createHash4("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -134506,12 +134506,15 @@ __export(competitionService_exports, {
   applyJudge: () => applyJudge,
   bindAmbassadorReferralCode: () => bindAmbassadorReferralCode,
   claimShareBonus: () => claimShareBonus,
+  computeAllCertificates: () => computeAllCertificates,
   confirmFinalAwardByAdmin: () => confirmFinalAwardByAdmin,
   createProposal: () => createProposal,
   deleteMirrorAndFirestoreDoc: () => deleteMirrorAndFirestoreDoc,
   ensureProposalsSyncedToFirestore: () => ensureProposalsSyncedToFirestore,
+  getCertificateReleaseState: () => getCertificateReleaseState,
   getMirrorCollectionMap: () => getMirrorCollectionMap,
   getMyAmbassadorData: () => getMyAmbassadorData,
+  getMyCertificates: () => getMyCertificates,
   getOrCreateCompetitionAccount: () => getOrCreateCompetitionAccount,
   getProposalComments: () => getProposalComments,
   getPublicProposals: () => getPublicProposals,
@@ -134528,14 +134531,16 @@ __export(competitionService_exports, {
   registerParticipant: () => registerParticipant,
   registerParticipantTeam: () => registerParticipantTeam,
   reviewProposalByAdmin: () => reviewProposalByAdmin,
+  setCertificateReleaseState: () => setCertificateReleaseState,
   supportProposalWithPoints: () => supportProposalWithPoints,
   toggleLikeProposal: () => toggleLikeProposal,
   upsertMirrorAndFirestoreDoc: () => upsertMirrorAndFirestoreDoc,
-  verifyAuthToken: () => verifyAuthToken
+  verifyAuthToken: () => verifyAuthToken,
+  verifyCertificateNo: () => verifyCertificateNo
 });
 import fs3 from "fs";
 import path2 from "path";
-import { randomBytes as randomBytes2 } from "crypto";
+import { randomBytes as randomBytes2, createHash } from "crypto";
 function loadServiceAccount() {
   const raw = (process.env.FIREBASE_SERVICE_ACCOUNT || "").trim();
   if (!raw) return null;
@@ -135475,7 +135480,7 @@ async function reviewProposalByAdmin(params) {
   return { success: true, message: `\u63D0\u6848\u5BE9\u6838\u7D50\u679C\u5DF2\u66F4\u65B0\u70BA\u3010${params.status === "approved" ? "\u901A\u904E" : "\u99C1\u56DE"}\u3011` };
 }
 async function confirmFinalAwardByAdmin(params) {
-  const isAdmin = await isVerifiedAdmin(params.adminUid);
+  const isAdmin = await isVerifiedAdmin(params.adminUid, params.adminEmail);
   if (!isAdmin) {
     throw new Error("\u672A\u6388\u6B0A\uFF1A\u50C5\u9650\u8A8D\u8B49\u7BA1\u7406\u54E1\u57F7\u884C\u9812\u734E\u8207\u6838\u5B9A");
   }
@@ -136442,7 +136447,165 @@ async function recordRealPresenceHeartbeat(sessionId, durationSeconds) {
     onlineUsersCount: await getOnlineCount()
   };
 }
-var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline;
+function makeCertNo(parts, prefix) {
+  const h2 = createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 10).toUpperCase();
+  return `ISS26-${prefix}-${h2}`;
+}
+async function getCertificateReleaseState() {
+  try {
+    const snap = await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).get();
+    const d = snap.exists ? snap.data() : null;
+    return { released: Boolean(d?.released), releasedAt: d?.releasedAt, releasedBy: d?.releasedBy };
+  } catch {
+    return { released: false };
+  }
+}
+async function setCertificateReleaseState(adminUid, released) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const state = { released, releasedAt: now, releasedBy: adminUid };
+  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set(state, { merge: true });
+  try {
+    await adminDb.collection("competition_audit_logs").doc().set({
+      type: released ? "CERTIFICATES_RELEASED" : "CERTIFICATES_WITHDRAWN",
+      approvedBy: adminUid,
+      timestamp: now
+    });
+  } catch {
+  }
+  return state;
+}
+async function computeAllCertificates() {
+  const isShowcase = (p) => String(p?.id || "").startsWith("showcase-");
+  const [solutions, painPoints] = await Promise.all([
+    getPublicProposals("solution", void 0),
+    getPublicProposals("pain_point", void 0)
+  ]);
+  const approvedSolutions = solutions.filter((p) => p.status === "approved" && !isShowcase(p));
+  const approvedPainPoints = painPoints.filter((p) => p.status === "approved" && !isShowcase(p));
+  const painById = new Map(approvedPainPoints.map((p) => [p.id, p]));
+  const painByTitle = new Map(approvedPainPoints.map((p) => [String(p.title || "").trim(), p]));
+  const regs = [];
+  try {
+    const snap = await adminDb.collection("competition_participant_registrations").get();
+    snap.forEach((d) => regs.push({ ...d.data() || {}, _docId: d.id }));
+  } catch {
+  }
+  const regByUser = /* @__PURE__ */ new Map();
+  regs.forEach((r2) => {
+    const uid = String(r2.userId || r2._docId || "");
+    if (uid && !regByUser.has(uid)) regByUser.set(uid, r2);
+  });
+  const userNameCache = /* @__PURE__ */ new Map();
+  const getUserName = async (uid) => {
+    if (userNameCache.has(uid)) return userNameCache.get(uid);
+    let name4 = "";
+    try {
+      const s2 = await adminDb.collection("users").doc(uid).get();
+      name4 = s2.exists ? String(s2.data()?.name || "").trim() : "";
+    } catch {
+    }
+    userNameCache.set(uid, name4);
+    return name4;
+  };
+  const nameFor = async (uid, fallback) => {
+    const r2 = regByUser.get(uid);
+    return String(r2?.leaderName || "").trim() || await getUserName(uid) || String(fallback || "").trim() || "\u53C3\u8CFD\u8005";
+  };
+  const out = [];
+  const participants = /* @__PURE__ */ new Map();
+  const add = (uid, entry, team, fallbackName) => {
+    if (!uid) return;
+    const cur = participants.get(uid) || { entries: [], team, fallbackName };
+    if (entry && !cur.entries.includes(entry)) cur.entries.push(entry);
+    if (!cur.team && team) cur.team = team;
+    if (!cur.fallbackName && fallbackName) cur.fallbackName = fallbackName;
+    participants.set(uid, cur);
+  };
+  regByUser.forEach((r2, uid) => {
+    if (r2.status === "approved") add(uid, null, String(r2.teamName || "").trim() || void 0);
+  });
+  approvedSolutions.forEach((p) => add(p.authorId, `\u5275\u65B0\u63D0\u6848\uFF1A${p.title}`, p.teamName, p.authorName));
+  approvedPainPoints.forEach((p) => add(p.authorId, `\u75DB\u9EDE\uFF1A${p.title}`, p.teamName, p.authorName));
+  for (const [uid, info] of participants) {
+    out.push({
+      certNo: makeCertNo(["participation", uid], "P"),
+      kind: "participation",
+      title: "\u53C3\u8CFD\u8B49\u660E",
+      recipientName: await nameFor(uid, info.fallbackName),
+      teamName: info.team || String(regByUser.get(uid)?.teamName || "").trim() || void 0,
+      userId: uid,
+      entries: info.entries
+    });
+  }
+  const ranked = approvedSolutions.filter((p) => p.finalAwardConfirmed === true && Number(p.finalRank) >= 1 && Number(p.finalRank) <= 10).sort((a, b) => Number(a.finalRank) - Number(b.finalRank));
+  for (const p of ranked) {
+    const rank = Number(p.finalRank);
+    if (rank <= 3) {
+      const key = rank === 1 ? "champion" : rank === 2 ? "runner_up" : "third";
+      out.push({
+        certNo: makeCertNo(["award", key, p.authorId, p.id], "A"),
+        kind: "award",
+        awardKey: key,
+        title: AWARD_META[key].title,
+        recipientName: await nameFor(p.authorId, p.authorName),
+        teamName: p.teamName || void 0,
+        userId: p.authorId,
+        proposalId: p.id,
+        proposalTitle: p.title,
+        finalRank: rank,
+        rewardText: AWARD_META[key].reward
+      });
+    }
+    const pain = p.sourcePainPointProposalId && painById.get(p.sourcePainPointProposalId) || p.sourcePainPointTitle && painByTitle.get(String(p.sourcePainPointTitle).replace(/^「|」$/g, "").trim());
+    if (pain && pain.authorId) {
+      const key = rank <= 3 ? "pain_point_adoption_top3" : "pain_point_adoption_top10";
+      out.push({
+        certNo: makeCertNo(["award", key, pain.authorId, pain.id, p.id], "A"),
+        kind: "award",
+        awardKey: key,
+        title: AWARD_META[key].title,
+        recipientName: await nameFor(pain.authorId, pain.authorName),
+        teamName: pain.teamName || void 0,
+        userId: pain.authorId,
+        proposalId: pain.id,
+        proposalTitle: pain.title,
+        relatedProposalTitle: `${p.title}\uFF08\u6C7A\u9078\u7B2C ${rank} \u540D\uFF09`,
+        finalRank: rank,
+        rewardText: AWARD_META[key].reward
+      });
+    }
+  }
+  for (const pain of approvedPainPoints) {
+    if (!pain.authorId) continue;
+    out.push({
+      certNo: makeCertNo(["award", "pain_point_submit", pain.authorId, pain.id], "A"),
+      kind: "award",
+      awardKey: "pain_point_submit",
+      title: AWARD_META.pain_point_submit.title,
+      recipientName: await nameFor(pain.authorId, pain.authorName),
+      teamName: pain.teamName || void 0,
+      userId: pain.authorId,
+      proposalId: pain.id,
+      proposalTitle: pain.title,
+      rewardText: AWARD_META.pain_point_submit.reward
+    });
+  }
+  return out;
+}
+async function getMyCertificates(userId) {
+  const state = await getCertificateReleaseState();
+  if (!state.released) return { released: false, certificates: [] };
+  const all = await computeAllCertificates();
+  return { released: true, releasedAt: state.releasedAt, certificates: all.filter((c) => c.userId === userId) };
+}
+async function verifyCertificateNo(certNo) {
+  const state = await getCertificateReleaseState();
+  if (!state.released) return null;
+  const all = await computeAllCertificates();
+  const hit = all.find((c) => c.certNo === String(certNo || "").trim().toUpperCase());
+  return hit || null;
+}
+var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, AWARD_META;
 var init_competitionService = __esm({
   "server/competitionService.ts"() {
     init_app();
@@ -136726,6 +136889,15 @@ var init_competitionService = __esm({
     PRESENCE_COLLECTION = "site_presence";
     PRESENCE_WINDOW_MS = 5 * 60 * 1e3;
     cachedOnline = { count: 1, at: 0 };
+    CERT_SETTINGS_DOC = { col: "competition_settings", id: "certificates" };
+    AWARD_META = {
+      champion: { title: "\u51A0\u8ECD", reward: "NT$20,000 \u73FE\u91D1 \uFF0B 8,000 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u6700\u9AD8\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$30,000\uFF09" },
+      runner_up: { title: "\u4E9E\u8ECD", reward: "NT$6,000 \u73FE\u91D1 \uFF0B 3,200 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$10,000\uFF09" },
+      third: { title: "\u5B63\u8ECD", reward: "NT$3,000 \u73FE\u91D1 \uFF0B 1,600 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$5,000\uFF09" },
+      pain_point_adoption_top3: { title: "\u75DB\u9EDE\u63A1\u7528\u734E\uFF08\u524D\u4E09\u540D\u63A1\u7528\uFF09", reward: "\u50F9\u503C NT$1,500 \u7B49\u503C\u597D\u79AE\uFF08\u542B 1,200 \u9EDE\u63D0\u554F\u91D1\uFF09" },
+      pain_point_adoption_top10: { title: "\u75DB\u9EDE\u63A1\u7528\u734E\uFF08\u524D 4\uFF5E10 \u540D\u63A1\u7528\uFF09", reward: "\u50F9\u503C NT$500 \u597D\u79AE\uFF08\u542B 400 \u9EDE\u63D0\u554F\u91D1\uFF0C\u6548\u671F 60 \u65E5\uFF09" },
+      pain_point_submit: { title: "\u75DB\u9EDE\u63D0\u51FA\u734E", reward: "200 \u9EDE IdeaX \u5275\u9EDE\u5B50\u5E73\u53F0\u9EDE\u6578\uFF08\u50F9\u503C NT$250\uFF0C\u6548\u671F 60 \u65E5\uFF09" }
+    };
   }
 });
 
@@ -171081,7 +171253,8 @@ router.post("/admin/confirm-award", async (req, res) => {
       proposalId,
       finalRank,
       awardConfirmed: Boolean(awardConfirmed),
-      adoptedSourceApproved: Boolean(adoptedSourceApproved)
+      adoptedSourceApproved: Boolean(adoptedSourceApproved),
+      adminEmail: authUser.emailVerified ? authUser.email : void 0
     });
     res.json(result);
   } catch (err) {
@@ -171806,6 +171979,61 @@ router.post("/site-traffic/heartbeat", async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+router.get("/certificates/me", async (req, res) => {
+  try {
+    const authUser = await verifyAuthToken(req.headers.authorization);
+    if (!authUser) return res.status(401).json({ success: false, error: "\u8ACB\u5148\u767B\u5165" });
+    const result = await getMyCertificates(authUser.uid);
+    res.set("Cache-Control", "private, no-store");
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.get("/certificates/verify/:certNo", async (req, res) => {
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  try {
+    const cert2 = await verifyCertificateNo(req.params.certNo);
+    res.set("Cache-Control", "no-store");
+    if (!String(req.headers.accept || "").includes("text/html")) {
+      return res.json({
+        success: true,
+        valid: Boolean(cert2),
+        certificate: cert2 ? { certNo: cert2.certNo, kind: cert2.kind, title: cert2.title, recipientName: cert2.recipientName, teamName: cert2.teamName, proposalTitle: cert2.proposalTitle } : null
+      });
+    }
+    const body = cert2 ? `<h1 style="color:#047857">\u2713 \u8B49\u66F8\u6709\u6548</h1>
+         <p><b>\u8B49\u66F8\u7DE8\u865F</b>\uFF1A${esc(cert2.certNo)}</p>
+         <p><b>\u985E\u5225</b>\uFF1A${esc(cert2.kind === "award" ? "\u7372\u734E\u8B49\u66F8" : "\u53C3\u8CFD\u8B49\u660E")}${cert2.kind === "award" ? "\u30FB" + esc(cert2.title) : ""}</p>
+         <p><b>\u53D7\u8B49\u4EBA</b>\uFF1A${esc(cert2.recipientName)}${cert2.teamName ? "\uFF08" + esc(cert2.teamName) + "\uFF09" : ""}</p>
+         ${cert2.proposalTitle ? `<p><b>\u4F5C\u54C1</b>\uFF1A${esc(cert2.proposalTitle)}</p>` : ""}` : `<h1 style="color:#b91c1c">\u67E5\u7121\u6B64\u8B49\u66F8</h1><p>\u8B49\u66F8\u7DE8\u865F ${esc(req.params.certNo)} \u4E0D\u5B58\u5728\u6216\u5C1A\u672A\u958B\u653E\u67E5\u9A57\u3002</p>`;
+    res.type("html").send(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>\u5275\u661F\u5B63\u8B49\u66F8\u67E5\u9A57\uFF5CIdeaX \u5275\u9EDE\u5B50</title></head><body style="font-family:system-ui,'Noto Sans TC',sans-serif;max-width:560px;margin:48px auto;padding:0 16px;color:#1c1917;line-height:1.7">${body}<p style="color:#78716c;font-size:13px;margin-top:32px">IdeaX \u5275\u9EDE\u5B50\u5718\u968A\u30FB\u5275\u661F\u5B63 2026 \u8B49\u66F8\u67E5\u9A57</p></body></html>`);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.get("/admin/certificates", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
+    res.set("Cache-Control", "private, no-store");
+    res.json({ success: true, release, certificates });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/release", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const released = Boolean(req.body?.released);
+    const release = await setCertificateReleaseState(admin.uid, released);
+    res.json({ success: true, release });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 var competitionRoutes_default = router;
 
 // server/authVerificationRoutes.ts
@@ -172520,14 +172748,14 @@ ${need}` : ""}${reply?.data?.shouldHandoverToHuman ? "\n\u5EFA\u8B70\u4F60\u89AA
 init_app();
 init_firebase_applet_config();
 init_competitionService();
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 
 // server/pointsLedger.ts
 init_app();
 init_firebase_applet_config();
 init_competitionService();
 init_types();
-import { createHash } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 var SPEND_PURPOSES = ["tip", "unlock", "promote", "service", "chat_offer", "subscription", "withdraw"];
 var MAX_AMOUNT = 1e7;
 var PointsError = class extends Error {
@@ -172577,7 +172805,7 @@ async function grantSignupBonus(auth) {
   if (!userSnap.exists || !createdAtMs || Date.now() - createdAtMs > 24 * 60 * 60 * 1e3) {
     throw new PointsError("\u6B64\u8A3B\u518A\u734E\u52F5\u50C5\u63D0\u4F9B\u65B0\u8A3B\u518A\u6703\u54E1\u9818\u53D6", 403);
   }
-  const bonusId = createHash("sha256").update(`signup-platform-points:${userRef.id}`).digest("hex");
+  const bonusId = createHash2("sha256").update(`signup-platform-points:${userRef.id}`).digest("hex");
   const ledgerRef = db.collection("points_ledger").doc(`signup_bonus_${bonusId}`);
   return db.runTransaction(async (tx) => {
     const [freshUser, priorBonus] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
@@ -172602,7 +172830,7 @@ async function grantFirstPostBonus(auth) {
   const { db } = await getAdminDb();
   const userRef = await findUserDocByAuth(auth, { db });
   if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u7A0D\u5F8C\u91CD\u65B0\u6574\u7406", 404);
-  const bonusId = createHash("sha256").update(`first-post-bonus:${userRef.id}`).digest("hex");
+  const bonusId = createHash2("sha256").update(`first-post-bonus:${userRef.id}`).digest("hex");
   const ledgerRef = db.collection("points_ledger").doc(`first_post_bonus_${bonusId}`);
   return db.runTransaction(async (tx) => {
     const [freshUser, priorBonus] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
@@ -172629,7 +172857,7 @@ async function spendProjectPlanExport(auth, input) {
   const { db } = await getAdminDb();
   const userRef = await findUserDocByAuth(auth, { db });
   if (!userRef) throw new PointsError("\u627E\u4E0D\u5230\u60A8\u7684\u6703\u54E1\u8CC7\u6599\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165", 404);
-  const key = createHash("sha256").update(`${userRef.id}:${input.projectId}:${input.requestId}`).digest("hex");
+  const key = createHash2("sha256").update(`${userRef.id}:${input.projectId}:${input.requestId}`).digest("hex");
   const ledgerRef = db.collection("points_ledger").doc(`project_plan_${key}`);
   return db.runTransaction(async (tx) => {
     const [userSnap, prior] = await Promise.all([tx.get(userRef), tx.get(ledgerRef)]);
@@ -173272,7 +173500,7 @@ async function getAdminDb2() {
   const dbId = firebase_applet_config_default.firestoreDatabaseId;
   return { db: dbId ? getFirestore3(app2, dbId) : getFirestore3(app2), FieldValue: FieldValue4 };
 }
-var sha = (s2) => createHash2("sha256").update(s2).digest("hex").slice(0, 40);
+var sha = (s2) => createHash3("sha256").update(s2).digest("hex").slice(0, 40);
 var nowIso2 = () => (/* @__PURE__ */ new Date()).toISOString();
 function mergeConfig(raw) {
   const d = DEFAULT_XP_CONFIG;
@@ -175932,7 +176160,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "4.9.43";
+var APP_VERSION = "4.9.44";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

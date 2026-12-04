@@ -11,7 +11,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { randomBytes } from 'crypto';
+import { randomBytes, createHash } from 'crypto';
 import { initializeApp as initAdminApp, getApps as getAdminApps, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { initializeApp as initClientApp, getApps as getClientApps, getApp as getClientApp } from 'firebase/app';
@@ -1537,8 +1537,9 @@ export async function confirmFinalAwardByAdmin(params: {
   finalRank: number; // 1, 2, 3 等名次
   awardConfirmed: boolean;
   adoptedSourceApproved?: boolean;
+  adminEmail?: string;
 }): Promise<{ success: boolean; message: string }> {
-  const isAdmin = await isVerifiedAdmin(params.adminUid);
+  const isAdmin = await isVerifiedAdmin(params.adminUid, params.adminEmail);
   if (!isAdmin) {
     throw new Error('未授權：僅限認證管理員執行頒獎與核定');
   }
@@ -2845,3 +2846,231 @@ export async function recordRealPresenceHeartbeat(
   };
 }
 
+
+// =============================================================================
+// 參賽證明與獲獎證書（由伺服器依真實資料判定資格；管理員確認名次並開放後，參賽者才可下載）
+// =============================================================================
+
+export type CertificateAwardKey =
+  | 'champion'
+  | 'runner_up'
+  | 'third'
+  | 'pain_point_adoption_top3'
+  | 'pain_point_adoption_top10'
+  | 'pain_point_submit';
+
+export interface CompetitionCertificate {
+  certNo: string;
+  kind: 'participation' | 'award';
+  awardKey?: CertificateAwardKey;
+  title: string; // 參賽證明 / 冠軍 / 痛點採用獎…
+  recipientName: string;
+  teamName?: string;
+  userId: string;
+  proposalId?: string;
+  proposalTitle?: string;
+  relatedProposalTitle?: string; // 痛點採用獎：採用此痛點的得獎解方
+  finalRank?: number;
+  rewardText?: string; // 依競賽辦法「柒、活動獎項」對應之獎勵內容
+  entries?: string[]; // 參賽證明：參賽項目清單
+}
+
+export interface CertificateReleaseState {
+  released: boolean;
+  releasedAt?: string;
+  releasedBy?: string;
+}
+
+const CERT_SETTINGS_DOC = { col: 'competition_settings', id: 'certificates' };
+
+const AWARD_META: Record<CertificateAwardKey, { title: string; reward: string }> = {
+  champion: { title: '冠軍', reward: 'NT$20,000 現金 ＋ 8,000 點平台點數（效期 180 日）＋ 官方「創之星」最高榮譽徽章（總價值 NT$30,000）' },
+  runner_up: { title: '亞軍', reward: 'NT$6,000 現金 ＋ 3,200 點平台點數（效期 180 日）＋ 官方「創之星」榮譽徽章（總價值 NT$10,000）' },
+  third: { title: '季軍', reward: 'NT$3,000 現金 ＋ 1,600 點平台點數（效期 180 日）＋ 官方「創之星」榮譽徽章（總價值 NT$5,000）' },
+  pain_point_adoption_top3: { title: '痛點採用獎（前三名採用）', reward: '價值 NT$1,500 等值好禮（含 1,200 點提問金）' },
+  pain_point_adoption_top10: { title: '痛點採用獎（前 4～10 名採用）', reward: '價值 NT$500 好禮（含 400 點提問金，效期 60 日）' },
+  pain_point_submit: { title: '痛點提出獎', reward: '200 點 IdeaX 創點子平台點數（價值 NT$250，效期 60 日）' },
+};
+
+function makeCertNo(parts: string[], prefix: string): string {
+  // 以內容雜湊產生固定編號：同一份證明每次產生的編號相同，可供查驗
+  const h = createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 10).toUpperCase();
+  return `ISS26-${prefix}-${h}`;
+}
+
+export async function getCertificateReleaseState(): Promise<CertificateReleaseState> {
+  try {
+    const snap = await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).get();
+    const d = snap.exists ? (snap.data() as any) : null;
+    return { released: Boolean(d?.released), releasedAt: d?.releasedAt, releasedBy: d?.releasedBy };
+  } catch {
+    return { released: false };
+  }
+}
+
+export async function setCertificateReleaseState(adminUid: string, released: boolean): Promise<CertificateReleaseState> {
+  const now = new Date().toISOString();
+  const state: CertificateReleaseState = { released, releasedAt: now, releasedBy: adminUid };
+  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set(state, { merge: true });
+  try {
+    await adminDb.collection('competition_audit_logs').doc().set({
+      type: released ? 'CERTIFICATES_RELEASED' : 'CERTIFICATES_WITHDRAWN',
+      approvedBy: adminUid,
+      timestamp: now,
+    });
+  } catch {}
+  return state;
+}
+
+/** 依真實資料計算全站所有證明（管理員用；參賽者只取自己的那幾份） */
+export async function computeAllCertificates(): Promise<CompetitionCertificate[]> {
+  const isShowcase = (p: any) => String(p?.id || '').startsWith('showcase-');
+  const [solutions, painPoints] = await Promise.all([
+    getPublicProposals('solution' as StarSeasonStage, undefined),
+    getPublicProposals('pain_point' as StarSeasonStage, undefined),
+  ]);
+  const approvedSolutions = solutions.filter((p: any) => p.status === 'approved' && !isShowcase(p));
+  const approvedPainPoints = painPoints.filter((p: any) => p.status === 'approved' && !isShowcase(p));
+  const painById = new Map<string, any>(approvedPainPoints.map((p: any) => [p.id, p]));
+  const painByTitle = new Map<string, any>(approvedPainPoints.map((p: any) => [String(p.title || '').trim(), p]));
+
+  // 報名資料（審核通過者具參賽資格）
+  const regs: any[] = [];
+  try {
+    const snap = await adminDb.collection('competition_participant_registrations').get();
+    snap.forEach((d: any) => regs.push({ ...(d.data() || {}), _docId: d.id }));
+  } catch {}
+  const regByUser = new Map<string, any>();
+  regs.forEach((r) => {
+    const uid = String(r.userId || r._docId || '');
+    if (uid && !regByUser.has(uid)) regByUser.set(uid, r);
+  });
+
+  // 會員名稱（證書上的受證人姓名：優先報名之隊長姓名，其次會員名稱，最後提案作者名稱）
+  const userNameCache = new Map<string, string>();
+  const getUserName = async (uid: string): Promise<string> => {
+    if (userNameCache.has(uid)) return userNameCache.get(uid)!;
+    let name = '';
+    try {
+      const s = await adminDb.collection('users').doc(uid).get();
+      name = s.exists ? String((s.data() as any)?.name || '').trim() : '';
+    } catch {}
+    userNameCache.set(uid, name);
+    return name;
+  };
+  const nameFor = async (uid: string, fallback?: string) => {
+    const r = regByUser.get(uid);
+    return String(r?.leaderName || '').trim() || (await getUserName(uid)) || String(fallback || '').trim() || '參賽者';
+  };
+
+  const out: CompetitionCertificate[] = [];
+
+  // 1. 參賽證明：報名審核通過，或有審核通過的提案／痛點（每人一份，列出參賽項目）
+  const participants = new Map<string, { entries: string[]; team?: string; fallbackName?: string }>();
+  const add = (uid: string, entry: string | null, team?: string, fallbackName?: string) => {
+    if (!uid) return;
+    const cur = participants.get(uid) || { entries: [], team, fallbackName };
+    if (entry && !cur.entries.includes(entry)) cur.entries.push(entry);
+    if (!cur.team && team) cur.team = team;
+    if (!cur.fallbackName && fallbackName) cur.fallbackName = fallbackName;
+    participants.set(uid, cur);
+  };
+  regByUser.forEach((r, uid) => {
+    if (r.status === 'approved') add(uid, null, String(r.teamName || '').trim() || undefined);
+  });
+  approvedSolutions.forEach((p: any) => add(p.authorId, `創新提案：${p.title}`, p.teamName, p.authorName));
+  approvedPainPoints.forEach((p: any) => add(p.authorId, `痛點：${p.title}`, p.teamName, p.authorName));
+
+  for (const [uid, info] of participants) {
+    out.push({
+      certNo: makeCertNo(['participation', uid], 'P'),
+      kind: 'participation',
+      title: '參賽證明',
+      recipientName: await nameFor(uid, info.fallbackName),
+      teamName: info.team || String(regByUser.get(uid)?.teamName || '').trim() || undefined,
+      userId: uid,
+      entries: info.entries,
+    });
+  }
+
+  // 2. 決選前三名（須管理員確認名次 finalAwardConfirmed）
+  const ranked = approvedSolutions
+    .filter((p: any) => p.finalAwardConfirmed === true && Number(p.finalRank) >= 1 && Number(p.finalRank) <= 10)
+    .sort((a: any, b: any) => Number(a.finalRank) - Number(b.finalRank));
+  for (const p of ranked) {
+    const rank = Number(p.finalRank);
+    if (rank <= 3) {
+      const key: CertificateAwardKey = rank === 1 ? 'champion' : rank === 2 ? 'runner_up' : 'third';
+      out.push({
+        certNo: makeCertNo(['award', key, p.authorId, p.id], 'A'),
+        kind: 'award',
+        awardKey: key,
+        title: AWARD_META[key].title,
+        recipientName: await nameFor(p.authorId, p.authorName),
+        teamName: p.teamName || undefined,
+        userId: p.authorId,
+        proposalId: p.id,
+        proposalTitle: p.title,
+        finalRank: rank,
+        rewardText: AWARD_META[key].reward,
+      });
+    }
+    // 3. 痛點採用獎：前十名得獎解方所採用之痛點，原提出者獲獎
+    const pain =
+      (p.sourcePainPointProposalId && painById.get(p.sourcePainPointProposalId)) ||
+      (p.sourcePainPointTitle && painByTitle.get(String(p.sourcePainPointTitle).replace(/^「|」$/g, '').trim()));
+    if (pain && pain.authorId) {
+      const key: CertificateAwardKey = rank <= 3 ? 'pain_point_adoption_top3' : 'pain_point_adoption_top10';
+      out.push({
+        certNo: makeCertNo(['award', key, pain.authorId, pain.id, p.id], 'A'),
+        kind: 'award',
+        awardKey: key,
+        title: AWARD_META[key].title,
+        recipientName: await nameFor(pain.authorId, pain.authorName),
+        teamName: pain.teamName || undefined,
+        userId: pain.authorId,
+        proposalId: pain.id,
+        proposalTitle: pain.title,
+        relatedProposalTitle: `${p.title}（決選第 ${rank} 名）`,
+        finalRank: rank,
+        rewardText: AWARD_META[key].reward,
+      });
+    }
+  }
+
+  // 4. 痛點提出獎：痛點審核通過即獲獎（每則痛點一份）
+  for (const pain of approvedPainPoints) {
+    if (!pain.authorId) continue;
+    out.push({
+      certNo: makeCertNo(['award', 'pain_point_submit', pain.authorId, pain.id], 'A'),
+      kind: 'award',
+      awardKey: 'pain_point_submit',
+      title: AWARD_META.pain_point_submit.title,
+      recipientName: await nameFor(pain.authorId, pain.authorName),
+      teamName: pain.teamName || undefined,
+      userId: pain.authorId,
+      proposalId: pain.id,
+      proposalTitle: pain.title,
+      rewardText: AWARD_META.pain_point_submit.reward,
+    });
+  }
+
+  return out;
+}
+
+/** 參賽者取得自己的證明：須管理員確認名次並開放下載後才回傳 */
+export async function getMyCertificates(userId: string): Promise<{ released: boolean; releasedAt?: string; certificates: CompetitionCertificate[] }> {
+  const state = await getCertificateReleaseState();
+  if (!state.released) return { released: false, certificates: [] };
+  const all = await computeAllCertificates();
+  return { released: true, releasedAt: state.releasedAt, certificates: all.filter((c) => c.userId === userId) };
+}
+
+/** 公開查驗證書編號（僅回傳證書上已印出的資訊；未開放下載前一律查無） */
+export async function verifyCertificateNo(certNo: string): Promise<CompetitionCertificate | null> {
+  const state = await getCertificateReleaseState();
+  if (!state.released) return null;
+  const all = await computeAllCertificates();
+  const hit = all.find((c) => c.certNo === String(certNo || '').trim().toUpperCase());
+  return hit || null;
+}
