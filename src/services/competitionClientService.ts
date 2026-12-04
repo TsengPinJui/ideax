@@ -610,18 +610,19 @@ async function authedJson(url: string, init?: RequestInit): Promise<any> {
 }
 
 /** 參賽者：取得自己的參賽證明與獎狀（管理員確認名次並開放後才有） */
-export async function fetchMyCertificates(): Promise<{ released: boolean; releasedAt?: string; certificates: CertificateData[] }> {
+export async function fetchMyCertificates(): Promise<{ released: boolean; releasedAt?: string; openAt?: string; certificates: CertificateData[] }> {
   const data = await authedJson('/api/competition/certificates/me');
-  return { released: Boolean(data.released), releasedAt: data.releasedAt, certificates: data.certificates || [] };
+  return { released: Boolean(data.released), releasedAt: data.releasedAt, openAt: data.openAt, certificates: data.certificates || [] };
 }
 
 /** 管理員：取得全站證明與開放狀態 */
 export async function fetchAdminCertificates(): Promise<{
   release: { released: boolean; releasedAt?: string; releasedBy?: string };
+  openAt?: string;
   certificates: CertificateData[];
 }> {
   const data = await authedJson('/api/competition/admin/certificates');
-  return { release: data.release || { released: false }, certificates: data.certificates || [] };
+  return { release: data.release || { released: false }, openAt: data.openAt, certificates: data.certificates || [] };
 }
 
 /** 管理員：確認名次並開放下載／撤回 */

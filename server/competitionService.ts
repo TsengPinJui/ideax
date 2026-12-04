@@ -2882,6 +2882,16 @@ export interface CertificateReleaseState {
 }
 
 const CERT_SETTINGS_DOC = { col: 'competition_settings', id: 'certificates' };
+// 公布結果日：12/16 00:00（台灣時間）起才同步開放參賽者下載與公開查驗，即使管理員提前確認名次
+export const CERTIFICATE_OPEN_AT = '2026-12-16T00:00:00+08:00';
+function certificatesOpenNow(state: CertificateReleaseState): boolean {
+  return Boolean(state.released) && Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime();
+}
+function effectiveIssuedAt(state: CertificateReleaseState): string {
+  const openMs = new Date(CERTIFICATE_OPEN_AT).getTime();
+  const relMs = state.releasedAt ? new Date(state.releasedAt).getTime() : 0;
+  return new Date(Math.max(openMs, relMs)).toISOString();
+}
 
 const AWARD_META: Record<CertificateAwardKey, { title: string; reward: string }> = {
   champion: { title: '冠軍', reward: 'NT$20,000 現金 ＋ 8,000 點平台點數（效期 180 日）＋ 官方「創之星」最高榮譽徽章（總價值 NT$30,000）' },
@@ -3059,17 +3069,17 @@ export async function computeAllCertificates(): Promise<CompetitionCertificate[]
 }
 
 /** 參賽者取得自己的證明：須管理員確認名次並開放下載後才回傳 */
-export async function getMyCertificates(userId: string): Promise<{ released: boolean; releasedAt?: string; certificates: CompetitionCertificate[] }> {
+export async function getMyCertificates(userId: string): Promise<{ released: boolean; releasedAt?: string; openAt: string; certificates: CompetitionCertificate[] }> {
   const state = await getCertificateReleaseState();
-  if (!state.released) return { released: false, certificates: [] };
+  if (!certificatesOpenNow(state)) return { released: false, openAt: CERTIFICATE_OPEN_AT, certificates: [] };
   const all = await computeAllCertificates();
-  return { released: true, releasedAt: state.releasedAt, certificates: all.filter((c) => c.userId === userId) };
+  return { released: true, releasedAt: effectiveIssuedAt(state), openAt: CERTIFICATE_OPEN_AT, certificates: all.filter((c) => c.userId === userId) };
 }
 
 /** 公開查驗證書編號（僅回傳證書上已印出的資訊；未開放下載前一律查無） */
 export async function verifyCertificateNo(certNo: string): Promise<CompetitionCertificate | null> {
   const state = await getCertificateReleaseState();
-  if (!state.released) return null;
+  if (!certificatesOpenNow(state)) return null;
   const all = await computeAllCertificates();
   const hit = all.find((c) => c.certNo === String(certNo || '').trim().toUpperCase());
   return hit || null;

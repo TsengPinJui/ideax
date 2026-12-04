@@ -49,6 +49,7 @@ import {
   verifyCertificateNo,
   getCertificateReleaseState,
   setCertificateReleaseState,
+  CERTIFICATE_OPEN_AT,
 } from './competitionService';
 import { StarSeasonStage, StarSeasonTrack, COMPETITION_POINTS_CONFIG, DEFAULT_COMPETITION_SCHEDULE } from '../src/types/competition';
 import { isKnownEmbeddableHost } from '../src/utils/embedPlatforms';
@@ -1593,7 +1594,7 @@ router.get('/admin/certificates', async (req: Request, res: Response) => {
     if (!admin) return;
     const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
     res.set('Cache-Control', 'private, no-store');
-    res.json({ success: true, release, certificates });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1606,7 +1607,7 @@ router.post('/admin/certificates/release', async (req: Request, res: Response) =
     if (!admin) return;
     const released = Boolean(req.body?.released);
     const release = await setCertificateReleaseState(admin.uid, released);
-    res.json({ success: true, release });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

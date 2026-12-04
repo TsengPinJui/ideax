@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#331',
+    version: 'v4.9.45',
+    releaseDate: '2026.12.04',
+    releaseTime: '21:33',
+    author: 'IdeaX 核心工程團隊',
+    summary: '參賽證明與獎狀於 12/16 公布結果時同步開放下載',
+    changes: [
+      '管理員確認名次後，參賽證明與獎狀要到 12/16 00:00 公布結果時才同步開放下載與查驗',
+      '證書日期以公布結果日為準',
+    ],
+  },
+  {
     seqNumber: '#330',
     version: 'v4.9.44',
     releaseDate: '2026.12.04',
@@ -4098,6 +4110,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#331** | **v4.9.45** | 2026.12.04 | 21:33 | IdeaX 創點子核心 | 證明與獎狀於 12/16 公布結果時同步開放 |
 | **#330** | **v4.9.44** | 2026.12.04 | 21:27 | IdeaX 創點子核心 | 參賽證明與獎狀自動產生，確認名次後開放下載 |
 | **#329** | **v4.9.43** | 2026.11.29 | 14:15 | IdeaX 創點子核心 | 創星季錢包查詢改以伺服器驗證身分 |
 | **#328** | **v4.9.42** | 2026.11.23 | 11:06 | IdeaX 創點子核心 | 移除創星季後台數據清零按鈕 |
