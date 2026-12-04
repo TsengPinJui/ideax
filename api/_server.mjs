@@ -171626,7 +171626,20 @@ async function lookupEmail(fs5, userId, regs) {
 function buildMessage(name4, certs, points, attachCount) {
   const site = getSiteUrl();
   const awards = certs.filter((c) => c.kind === "award");
-  const hasTop3 = awards.some((c) => c.awardKey === "champion" || c.awardKey === "runner_up" || c.awardKey === "third");
+  const CASH = { champion: 2e4, runner_up: 6e3, third: 3e3 };
+  const cashAwards = awards.filter((c) => c.awardKey && CASH[c.awardKey]);
+  const hasTop3 = cashAwards.length > 0;
+  const cashLines = cashAwards.map((c) => `\u30FB${c.title}${c.proposalTitle ? `\uFF08${c.proposalTitle}\uFF09` : ""}\uFF1A\u73FE\u91D1 NT$${CASH[c.awardKey].toLocaleString()}`);
+  const bankLines = [
+    "\u3010\u9818\u53D6\u73FE\u91D1\u734E\u91D1\uFF1A\u8ACB\u56DE\u8986\u6B64\u4FE1\u63D0\u4F9B\u4EE5\u4E0B\u8CC7\u6599\u3011",
+    ...cashLines,
+    "1. \u9818\u734E\u4EBA\u59D3\u540D\uFF08\u9808\u8207\u5E33\u6236\u6236\u540D\u76F8\u540C\uFF09",
+    "2. \u9280\u884C\u540D\u7A31\u8207\u5206\u884C",
+    "3. \u5E33\u865F",
+    "4. \u5B58\u647A\u5C01\u9762\u5F71\u672C",
+    "5. \u8EAB\u5206\u8B49\u6B63\u53CD\u9762\u5F71\u672C\uFF08\u4F9D\u6CD5\u958B\u7ACB\u6240\u5F97\u7A05\u6263\u7E73\u6191\u55AE\u4F7F\u7528\uFF09",
+    "\u203B \u4F9D\u7AF6\u8CFD\u8FA6\u6CD5\uFF0C\u734E\u91D1\u4EE5\u65B0\u53F0\u5E63\u532F\u5165\u4E2D\u83EF\u6C11\u570B\uFF08\u81FA\u7063\uFF09\u5883\u5167\u91D1\u878D\u6A5F\u69CB\u6216\u90F5\u5C40\u5E33\u6236\uFF0C\u4E0D\u652F\u63F4\u5883\u5916\u5E33\u6236\uFF1B\u76F8\u95DC\u6240\u5F97\u7A05\u4F9D\u6CD5\u8FA6\u7406\u6263\u7E73\u3002"
+  ];
   const subject = awards.length ? "\u3010IdeaX \u5275\u661F\u5B63\u3011\u7AF6\u8CFD\u7D50\u679C\u516C\u5E03\uFF5C\u606D\u559C\u7372\u734E\uFF0C\u734E\u72C0\u8207\u53C3\u8CFD\u8B49\u660E\u5DF2\u958B\u653E\u4E0B\u8F09" : "\u3010IdeaX \u5275\u661F\u5B63\u3011\u7AF6\u8CFD\u7D50\u679C\u516C\u5E03\uFF5C\u60A8\u7684\u53C3\u8CFD\u8B49\u660E\u5DF2\u958B\u653E\u4E0B\u8F09";
   const certLines = certs.map(
     (c) => c.kind === "award" ? `\u30FB\u734E\u72C0\uFF1A${c.title}${c.proposalTitle ? `\uFF08${c.proposalTitle}\uFF09` : ""}` : "\u30FB\u53C3\u8CFD\u8B49\u660E"
@@ -171640,7 +171653,7 @@ function buildMessage(name4, certs, points, attachCount) {
     ...certLines,
     "",
     ...points > 0 ? [`\u7AF6\u8CFD\u9EDE\u6578\u734E\u52F5\u5171 ${points.toLocaleString()} \u9EDE\u5DF2\u5165\u5E33\u81F3\u60A8\u7684 IdeaX \u5E73\u53F0\u5E33\u6236\u3002`, ""] : [],
-    ...hasTop3 ? ["\u524D\u4E09\u540D\u4E4B\u73FE\u91D1\u734E\u91D1\u5C07\u7531\u4E3B\u8FA6\u55AE\u4F4D\u53E6\u884C\u806F\u7E6B\u9818\u734E\u4E8B\u5B9C\uFF08\u4F9D\u6CD5\u9700\u63D0\u4F9B\u8EAB\u5206\u8B49\u660E\u8207\u53F0\u7063\u9280\u884C\u5E33\u6236\u8CC7\u6599\uFF09\u3002", ""] : [],
+    ...hasTop3 ? [...bankLines, ""] : [],
     attachCount > 0 ? `\u672C\u4FE1\u5DF2\u9644\u4E0A\u60A8\u7684\u8B49\u660E\u6587\u4EF6\u5716\u6A94\uFF1B\u4E5F\u53EF\u96A8\u6642\u767B\u5165 ${site} \u2192 \u5275\u661F\u5B63 \u2192 \u500B\u4EBA\u9078\u55AE\u300C\u53C3\u8CFD\u8B49\u660E\u8207\u734E\u72C0\u300D\u4E0B\u8F09\u3002` : `\u8ACB\u767B\u5165 ${site} \u2192 \u5275\u661F\u5B63 \u2192 \u500B\u4EBA\u9078\u55AE\u300C\u53C3\u8CFD\u8B49\u660E\u8207\u734E\u72C0\u300D\u4E0B\u8F09\u3002`,
     "",
     "\u5982\u6709\u4EFB\u4F55\u554F\u984C\uFF0C\u6B61\u8FCE\u76F4\u63A5\u56DE\u8986\u6B64\u4FE1\u3002",
@@ -171659,7 +171672,12 @@ function buildMessage(name4, certs, points, attachCount) {
         <p style="margin:0;color:#3F3A30;">${certLines.map(escapeHtml).join("<br>")}</p>
       </div>
       ${points > 0 ? `<p style="margin:0 0 10px 0;">\u7AF6\u8CFD\u9EDE\u6578\u734E\u52F5\u5171 <b>${points.toLocaleString()} \u9EDE</b> \u5DF2\u5165\u5E33\u81F3\u60A8\u7684 IdeaX \u5E73\u53F0\u5E33\u6236\u3002</p>` : ""}
-      ${hasTop3 ? '<p style="margin:0 0 10px 0;">\u524D\u4E09\u540D\u4E4B\u73FE\u91D1\u734E\u91D1\u5C07\u7531\u4E3B\u8FA6\u55AE\u4F4D\u53E6\u884C\u806F\u7E6B\u9818\u734E\u4E8B\u5B9C\uFF08\u4F9D\u6CD5\u9700\u63D0\u4F9B\u8EAB\u5206\u8B49\u660E\u8207\u53F0\u7063\u9280\u884C\u5E33\u6236\u8CC7\u6599\uFF09\u3002</p>' : ""}
+      ${hasTop3 ? `<div style="margin:14px 0;padding:14px 16px;border-radius:14px;background:#ECFDF5;border:1px solid #A7F3D0;">
+          <p style="margin:0 0 6px 0;font-weight:800;color:#065F46;">\u9818\u53D6\u73FE\u91D1\u734E\u91D1\uFF1A\u8ACB\u56DE\u8986\u6B64\u4FE1\u63D0\u4F9B\u4EE5\u4E0B\u8CC7\u6599</p>
+          <p style="margin:0 0 8px 0;color:#047857;">${cashLines.map(escapeHtml).join("<br>")}</p>
+          <p style="margin:0;color:#3F3A30;">1. \u9818\u734E\u4EBA\u59D3\u540D\uFF08\u9808\u8207\u5E33\u6236\u6236\u540D\u76F8\u540C\uFF09<br>2. \u9280\u884C\u540D\u7A31\u8207\u5206\u884C<br>3. \u5E33\u865F<br>4. \u5B58\u647A\u5C01\u9762\u5F71\u672C<br>5. \u8EAB\u5206\u8B49\u6B63\u53CD\u9762\u5F71\u672C\uFF08\u4F9D\u6CD5\u958B\u7ACB\u6240\u5F97\u7A05\u6263\u7E73\u6191\u55AE\u4F7F\u7528\uFF09</p>
+          <p style="margin:8px 0 0 0;font-size:13px;color:#6B6455;">\u4F9D\u7AF6\u8CFD\u8FA6\u6CD5\uFF0C\u734E\u91D1\u4EE5\u65B0\u53F0\u5E63\u532F\u5165\u4E2D\u83EF\u6C11\u570B\uFF08\u81FA\u7063\uFF09\u5883\u5167\u91D1\u878D\u6A5F\u69CB\u6216\u90F5\u5C40\u5E33\u6236\uFF0C\u4E0D\u652F\u63F4\u5883\u5916\u5E33\u6236\uFF1B\u76F8\u95DC\u6240\u5F97\u7A05\u4F9D\u6CD5\u8FA6\u7406\u6263\u7E73\u3002</p>
+        </div>` : ""}
       <p style="margin:0;">${attachCount > 0 ? "\u672C\u4FE1\u5DF2\u9644\u4E0A\u60A8\u7684\u8B49\u660E\u6587\u4EF6\u5716\u6A94\uFF1B\u4E5F\u53EF\u96A8\u6642" : "\u8ACB"}\u767B\u5165\u7DB2\u7AD9\uFF0C\u65BC\u5275\u661F\u5B63\u500B\u4EBA\u9078\u55AE\u300C\u53C3\u8CFD\u8B49\u660E\u8207\u734E\u72C0\u300D\u4E0B\u8F09\u3002</p>`,
     button: { label: "\u524D\u5F80\u4E0B\u8F09\u8B49\u660E", url: `${site}/challenge` },
     footerNote: "\u5982\u6709\u4EFB\u4F55\u554F\u984C\uFF0C\u6B61\u8FCE\u76F4\u63A5\u56DE\u8986\u6B64\u4FE1\u3002"
@@ -171774,7 +171792,7 @@ async function sendCompetitionNotifications(opts) {
       const name4 = certs.find((c) => c.recipientName)?.recipientName || "\u53C3\u8CFD\u8005";
       const attachments = await loadAttachments(fs5, certs);
       const msg = buildMessage(name4, certs, pointsByUser.get(userId) || 0, attachments.length);
-      const r2 = await sendMail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, tag: "competition_result", attachments });
+      const r2 = await sendMail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, tag: "competition_result", attachments, replyTo: process.env.MAIL_REPLY_TO || "ideax.office@gmail.com" });
       if (r2.ok) {
         result.sent++;
         await logRef.set({ userId, status: "sent", sentAt: now, attachments: attachments.length, mailId: r2.id || null, trigger: opts.trigger, error: null }, { merge: true });
@@ -176830,7 +176848,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.0.3";
+var APP_VERSION = "5.0.4";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([
