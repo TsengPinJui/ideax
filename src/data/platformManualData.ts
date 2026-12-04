@@ -41,6 +41,17 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#339',
+    version: 'v4.9.53',
+    releaseDate: '2026.12.04',
+    releaseTime: '22:40',
+    author: 'IdeaX 核心工程團隊',
+    summary: '證書內文精簡並移除印記',
+    changes: [
+      '獎狀與參賽證明內文移除「本團隊所舉辦之」字樣，並拿掉落款印記',
+    ],
+  },
+  {
     seqNumber: '#338',
     version: 'v4.9.52',
     releaseDate: '2026.12.04',
@@ -4192,6 +4203,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#339** | **v4.9.53** | 2026.12.04 | 22:40 | IdeaX 創點子核心 | 證書內文精簡並移除印記 |
 | **#338** | **v4.9.52** | 2026.12.04 | 22:10 | IdeaX 創點子核心 | 移除創星季首頁提案圖片輪播 |
 | **#337** | **v4.9.51** | 2026.12.04 | 22:03 | IdeaX 創點子核心 | 證書受證人以團隊名稱為主 |
 | **#336** | **v4.9.50** | 2026.12.04 | 22:01 | IdeaX 創點子核心 | 證書頂部文字 logo、印記改為創點子印 |
