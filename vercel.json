@@ -125,8 +125,8 @@
   ],
   "crons": [
     {
-      "path": "/api/cron/assistant",
-      "schedule": "*/5 * * * *"
+      "path": "/api/competition/cron/distribute-rewards",
+      "schedule": "5 16 15-20 12 *"
     }
   ]
 }

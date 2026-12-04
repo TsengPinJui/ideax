@@ -2921,7 +2921,7 @@ export async function getCertificateReleaseState(): Promise<CertificateReleaseSt
 export async function setCertificateReleaseState(adminUid: string, released: boolean): Promise<CertificateReleaseState> {
   const now = new Date().toISOString();
   const state: CertificateReleaseState = { released, releasedAt: now, releasedBy: adminUid };
-  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set(state, { merge: true });
+  await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).set({ ...state, rewardsInvalidatedAt: now }, { merge: true });
   try {
     await adminDb.collection('competition_audit_logs').doc().set({
       type: released ? 'CERTIFICATES_RELEASED' : 'CERTIFICATES_WITHDRAWN',

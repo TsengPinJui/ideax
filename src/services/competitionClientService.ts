@@ -620,16 +620,46 @@ export async function fetchAdminCertificates(): Promise<{
   release: { released: boolean; releasedAt?: string; releasedBy?: string };
   openAt?: string;
   certificates: CertificateData[];
+  rewards: AdminRewardGrant[];
 }> {
   const data = await authedJson('/api/competition/admin/certificates');
-  return { release: data.release || { released: false }, openAt: data.openAt, certificates: data.certificates || [] };
+  return { release: data.release || { released: false }, openAt: data.openAt, certificates: data.certificates || [], rewards: data.rewards || [] };
 }
 
 /** 管理員：確認名次並開放下載／撤回 */
-export async function setCertificatesReleased(released: boolean): Promise<{ released: boolean; releasedAt?: string }> {
+export interface AdminRewardGrant {
+  grantId: string;
+  userId: string;
+  recipientName: string;
+  kindLabel: string;
+  rewardKind: string;
+  points: number;
+  expiresDays: number;
+  detail?: string;
+  status?: 'granted' | 'pending' | 'no_user' | 'failed';
+  grantedAt?: string;
+  error?: string;
+}
+
+export interface RewardDistributionResult {
+  granted?: number;
+  already?: number;
+  noUser?: number;
+  failed?: number;
+  skipped?: string;
+  error?: string;
+}
+
+export async function setCertificatesReleased(released: boolean): Promise<{ release: { released: boolean; releasedAt?: string }; distribution?: RewardDistributionResult | null }> {
   const data = await authedJson('/api/competition/admin/certificates/release', {
     method: 'POST',
     body: JSON.stringify({ released }),
   });
-  return data.release;
+  return { release: data.release, distribution: data.distribution };
+}
+
+/** 管理員：補發尚未入帳的獎勵點數（已入帳者不會重複） */
+export async function distributeRewardsNow(): Promise<RewardDistributionResult> {
+  const data = await authedJson('/api/competition/admin/certificates/distribute', { method: 'POST' });
+  return data.distribution || {};
 }
