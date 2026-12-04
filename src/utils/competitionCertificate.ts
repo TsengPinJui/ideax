@@ -95,45 +95,21 @@ function drawFormalCorner(ctx: CanvasRenderingContext2D, x: number, y: number, s
   ctx.restore();
 }
 
-// 主辦單位朱紅方印
-function drawRedSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(-0.03);
-  ctx.globalAlpha = 0.88;
-  ctx.strokeStyle = '#b91c1c';
-  ctx.fillStyle = '#b91c1c';
-  ctx.lineWidth = size * 0.05;
-  ctx.strokeRect(-size / 2, -size / 2, size, size);
-  ctx.lineWidth = size * 0.015;
-  ctx.strokeRect(-size / 2 + size * 0.07, -size / 2 + size * 0.07, size * 0.86, size * 0.86);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `900 ${Math.round(size * 0.3)}px ${SERIF}`;
-  // 2x2 印文：由右而左直讀「創點子印」
-  const g = size * 0.21;
-  ctx.fillText('創', g, -g);
-  ctx.fillText('點', g, g);
-  ctx.fillText('子', -g, -g);
-  ctx.fillText('印', -g, g);
-  ctx.restore();
-}
-
 function formalBody(c: CertificateData): string {
   const contest = '「IdeaX 創點子・創星季 2026」創新競賽';
   if (c.kind === 'participation') {
     const entries = (c.entries || []).filter(Boolean);
     const list = entries.length ? `，參賽項目為${entries.join('、')}` : '';
-    return `參加本團隊所舉辦之${contest}${list}，全程參與，表現認真。特頒此證，以資證明。`;
+    return `參加${contest}${list}，全程參與，表現認真。特頒此證，以資證明。`;
   }
   switch (c.awardKey) {
     case 'pain_point_adoption_top3':
     case 'pain_point_adoption_top10':
-      return `於本團隊所舉辦之${contest}中，所提出之痛點「${c.proposalTitle || ''}」經決選得獎作品「${c.relatedProposalTitle || ''}」採用，成績優異，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
+      return `於${contest}中，所提出之痛點「${c.proposalTitle || ''}」經決選得獎作品「${c.relatedProposalTitle || ''}」採用，成績優異，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
     case 'pain_point_submit':
-      return `於本團隊所舉辦之${contest}中，所提出之痛點「${c.proposalTitle || ''}」經審核通過，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
+      return `於${contest}中，所提出之痛點「${c.proposalTitle || ''}」經審核通過，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
     default:
-      return `參加本團隊所舉辦之${contest}，以作品「${c.proposalTitle || ''}」經評審團決選，成績優異，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
+      return `參加${contest}，以作品「${c.proposalTitle || ''}」經評審團決選，成績優異，榮獲「${c.title}」。特頒此狀，以資鼓勵。`;
   }
 }
 
@@ -284,7 +260,12 @@ export function renderCertificateCanvas(c: CertificateData, issuedAt?: string, b
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
   ctx.font = `500 54px ${SERIF}`;
-  const lines = wrapLines(ctx, '　　' + formalBody(c), maxW).slice(0, 9);
+  // 避免最後一行只剩一兩個字：必要時縮窄行寬重排
+  let lines = wrapLines(ctx, '　　' + formalBody(c), maxW);
+  for (let shrink = 40; shrink <= 240 && lines.length > 1 && lines[lines.length - 1].length < 5; shrink += 40) {
+    lines = wrapLines(ctx, '　　' + formalBody(c), maxW - shrink);
+  }
+  lines = lines.slice(0, 9);
   for (const ln of lines) {
     ctx.fillText(ln, left, y);
     y += 96;
@@ -296,8 +277,6 @@ export function renderCertificateCanvas(c: CertificateData, issuedAt?: string, b
   ctx.fillStyle = INK;
   ctx.font = `700 62px ${SERIF}`;
   ctx.fillText('IdeaX 創點子團隊', W / 2, footY);
-  const orgW = ctx.measureText('IdeaX 創點子團隊').width;
-  drawRedSeal(ctx, W / 2 + orgW / 2 + 110, footY - 22, 160);
   ctx.font = `600 48px ${SERIF}`;
   (ctx as any).letterSpacing = '6px';
   ctx.fillText(toRocDate(issuedAt), W / 2, footY + 170);
