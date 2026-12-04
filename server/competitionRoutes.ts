@@ -57,6 +57,8 @@ import { isProtectedAnswer, splitAnswerForStorage } from '../src/utils/answerSec
 import { safeFetch } from './safeFetch';
 import { uploadInlineProposalImages } from './proposalImages';
 import { computeRewardGrants, attachGrantStatus, distributeCompetitionRewards, maybeAutoDistributeRewards } from './competitionRewards';
+import { buildNotifyItems, sendCompetitionNotifications, saveCertificateFile } from './competitionNotify';
+import { isMailerConfigured } from './mailer';
 
 const router = Router();
 
@@ -1597,8 +1599,14 @@ router.get('/admin/certificates', async (req: Request, res: Response) => {
     await maybeAutoDistributeRewards('admin');
     const [certificates, release] = await Promise.all([computeAllCertificates(), getCertificateReleaseState()]);
     const rewards = await attachGrantStatus(await computeRewardGrants(certificates));
+    let notifications: any[] = [];
+    try {
+      notifications = await buildNotifyItems(rewards);
+    } catch (e: any) {
+      console.warn('[certificates] notify list failed:', e?.message);
+    }
     res.set('Cache-Control', 'private, no-store');
-    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards });
+    res.json({ success: true, release, openAt: CERTIFICATE_OPEN_AT, certificates, rewards, notifications, mailerConfigured: isMailerConfigured() });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1635,6 +1643,33 @@ router.post('/admin/certificates/distribute', async (req: Request, res: Response
     res.json({ success: true, distribution });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：寄送結果通知信（userId 指定單一收件人；force 重寄）
+router.post('/admin/certificates/notify', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const userId = typeof req.body?.userId === 'string' ? req.body.userId : undefined;
+    const force = Boolean(req.body?.force);
+    const grants = await attachGrantStatus(await computeRewardGrants());
+    const result = await sendCompetitionNotifications({ grants, onlyUserId: userId, force, trigger: 'admin_manual' });
+    res.json({ success: true, result });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：上傳預先產生的證書圖檔（供通知信附件）
+router.post('/admin/certificates/files', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await saveCertificateFile(req.body?.certNo, req.body?.contentBase64);
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
   }
 });
 

@@ -291,3 +291,24 @@ export async function downloadCertificate(c: CertificateData, issuedAt?: string)
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
+
+/** 產生 JPEG（base64，不含前綴）供郵件附件；過大時自動縮小 */
+export async function renderCertificateJpegBase64(c: CertificateData, issuedAt?: string): Promise<string> {
+  try {
+    await (document as any).fonts?.ready;
+  } catch {}
+  const bg = await loadCertificateBackground();
+  const full = renderCertificateCanvas(c, issuedAt, bg);
+  for (const [scale, q] of [[1, 0.82], [0.8, 0.8], [0.65, 0.78], [0.5, 0.75]] as const) {
+    let canvas = full;
+    if (scale < 1) {
+      canvas = document.createElement('canvas');
+      canvas.width = Math.round(full.width * scale);
+      canvas.height = Math.round(full.height * scale);
+      canvas.getContext('2d')!.drawImage(full, 0, 0, canvas.width, canvas.height);
+    }
+    const b64 = canvas.toDataURL('image/jpeg', q).split(',')[1] || '';
+    if (b64.length <= 900_000) return b64;
+  }
+  throw new Error('證書圖檔過大');
+}
