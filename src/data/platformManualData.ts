@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#346',
+    version: 'v5.0.6',
+    releaseDate: '2026.12.04',
+    releaseTime: '23:17',
+    author: 'IdeaX 核心工程團隊',
+    summary: '結果通知信可手動勾選確認並顯示寄出時間',
+    changes: [
+      '後台結果通知信每位收件人可手動勾選「已寄出」，勾選後不會再自動寄送',
+      '已寄出的通知顯示寄出時間，並標示是否為手動確認',
+    ],
+  },
+  {
     seqNumber: '#345',
     version: 'v5.0.5',
     releaseDate: '2026.12.04',
@@ -4273,6 +4285,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#346** | **v5.0.6** | 2026.12.04 | 23:17 | IdeaX 創點子核心 | 通知信手動勾選確認與寄出時間 |
 | **#345** | **v5.0.5** | 2026.12.04 | 23:13 | IdeaX 創點子核心 | 結果通知信可一次全部寄出 |
 | **#344** | **v5.0.4** | 2026.12.04 | 23:04 | IdeaX 創點子核心 | 前三名通知信請得獎者回信提供匯款帳戶 |
 | **#343** | **v5.0.3** | 2026.12.04 | 23:02 | IdeaX 創點子核心 | 獎狀獎項名稱改為冠軍、亞軍、季軍 |

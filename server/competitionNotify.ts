@@ -22,6 +22,7 @@ export interface NotifyItem {
   status: 'sent' | 'pending' | 'no_email' | 'not_configured' | 'failed';
   sentAt?: string;
   error?: string;
+  manual?: boolean;
 }
 
 const FILES_COL = 'competition_certificate_files';
@@ -203,7 +204,8 @@ export async function buildNotifyItems(grants?: RewardGrant[]): Promise<NotifyIt
       attachmentsReady,
       status: log?.status || (email ? (isMailerConfigured() ? 'pending' : 'not_configured') : 'no_email'),
       sentAt: log?.sentAt,
-      error: log?.error,
+      error: log?.status === 'sent' ? undefined : log?.error,
+      manual: Boolean(log?.manual),
     });
   }
   return items.sort((a, b) => (b.certificates.some((c) => c.kind === 'award') ? 1 : 0) - (a.certificates.some((c) => c.kind === 'award') ? 1 : 0));
@@ -278,4 +280,17 @@ export async function saveCertificateFile(certNo: string, contentBase64: string)
   if (!certNoCache.set.has(no)) throw new Error('查無此證書');
   const fs = await fsOrThrow();
   await fs.collection(FILES_COL).doc(no).set({ certNo: no, contentBase64: b64, contentType: 'image/jpeg', updatedAt: new Date().toISOString() });
+}
+
+/** 管理員手動標記：已用其他方式寄出（勾選）或取消標記 */
+export async function markNotificationManually(adminUid: string, userId: string, sent: boolean): Promise<void> {
+  if (!userId) throw new Error('缺少收件人');
+  const fs = await fsOrThrow();
+  const ref = fs.collection(LOG_COL).doc(String(userId));
+  const now = new Date().toISOString();
+  if (sent) {
+    await ref.set({ userId, status: 'sent', manual: true, sentAt: now, markedBy: adminUid, error: null }, { merge: true });
+  } else {
+    await ref.set({ userId, status: 'pending', manual: false, sentAt: null, unmarkedBy: adminUid, unmarkedAt: now }, { merge: true });
+  }
 }

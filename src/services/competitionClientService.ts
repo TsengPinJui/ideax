@@ -690,6 +690,7 @@ export interface AdminNotifyItem {
   status: 'sent' | 'pending' | 'no_email' | 'not_configured' | 'failed';
   sentAt?: string;
   error?: string;
+  manual?: boolean;
 }
 
 /** 管理員：寄送結果通知信（不指定 userId 則寄給所有未寄者） */
@@ -723,4 +724,9 @@ export async function applyDefaultRankingNow(): Promise<{ applied: number; missi
 export async function saveDefaultRankingText(text: string): Promise<number> {
   const data = await authedJson('/api/competition/admin/certificates/default-ranking', { method: 'POST', body: JSON.stringify({ text }) });
   return data.count || 0;
+}
+
+/** 管理員：手動勾選已寄出／取消 */
+export async function markNotificationSent(userId: string, sent: boolean): Promise<void> {
+  await authedJson('/api/competition/admin/certificates/notify-mark', { method: 'POST', body: JSON.stringify({ userId, sent }) });
 }
