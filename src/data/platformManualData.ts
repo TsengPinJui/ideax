@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#347',
+    version: 'v5.0.7',
+    releaseDate: '2026.12.04',
+    releaseTime: '23:19',
+    author: 'IdeaX 核心工程團隊',
+    summary: '創星季後台功能列依作業流程重新編排',
+    changes: [
+      '後台功能列分為「競賽期間審核」、「決選與公布」、「總覽與資料」三組，並依作業順序編號',
+      '「公布與發放」頁改為五個步驟：決選名次、確認並開放公布、結果通知信、點數獎勵發放、證明與獎狀檢查',
+    ],
+  },
+  {
     seqNumber: '#346',
     version: 'v5.0.6',
     releaseDate: '2026.12.04',
@@ -4285,6 +4297,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#347** | **v5.0.7** | 2026.12.04 | 23:19 | IdeaX 創點子核心 | 後台功能列依作業流程重新編排 |
 | **#346** | **v5.0.6** | 2026.12.04 | 23:17 | IdeaX 創點子核心 | 通知信手動勾選確認與寄出時間 |
 | **#345** | **v5.0.5** | 2026.12.04 | 23:13 | IdeaX 創點子核心 | 結果通知信可一次全部寄出 |
 | **#344** | **v5.0.4** | 2026.12.04 | 23:04 | IdeaX 創點子核心 | 前三名通知信請得獎者回信提供匯款帳戶 |

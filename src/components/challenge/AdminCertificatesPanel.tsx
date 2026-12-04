@@ -206,8 +206,47 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
     }
   };
 
+  const Step = ({ n, title, desc }: { n: string; title: string; desc: string }) => (
+    <div className="flex items-start gap-2 pt-2">
+      <span className="w-6 h-6 rounded-full bg-stone-900 text-white text-xs font-black flex items-center justify-center shrink-0">{n}</span>
+      <div>
+        <p className="text-sm font-black text-stone-900">{title}</p>
+        <p className="text-[11px] text-stone-500">{desc}</p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className="text-xs text-stone-500">依步驟完成：確認名次 → 開放公布 → 準備通知信 → 點數發放 → 檢查證明。</p>
+        <button
+          type="button"
+          onClick={load}
+          className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-stone-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> 重新整理
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="py-10 flex items-center justify-center gap-2 text-sm text-stone-500">
+          <Loader2 className="w-4 h-4 animate-spin" /> 產生中…
+        </div>
+      ) : error ? (
+        <p className="text-sm text-rose-600">{error}</p>
+      ) : (
+        <>
+          {rankingPreview && (
+            <p className="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-bold">
+              目前尚未確認名次：下方的獎狀、點數獎勵與痛點採用好禮為依「預設決選結果」試算的預覽，公布時才會正式生效。
+            </p>
+          )}
+
+          <Step n="1" title="決選名次" desc="貼上或套用預設結果；也可到「④ 決選名次確認」自行調整。" />
+          <DefaultRankingSection items={defaultRanking} applying={applyingDefault} released={release.released} onApply={applyDefault} onSaved={load} onToast={onToast} />
+
+          <Step n="2" title="確認並開放公布" desc="12/16 00:00 起同步開放下載、發放點數並寄出通知信。" />
       {/* 開放狀態 */}
       <div
         className={`p-4 rounded-2xl border text-xs space-y-2 ${
@@ -224,13 +263,6 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
               : '尚未確認名次：參賽者目前無法下載'}
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={load}
-              className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-stone-700 font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> 重新產生
-            </button>
             <button
               type="button"
               onClick={toggleRelease}
@@ -250,7 +282,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         <ul className="list-disc pl-4 space-y-0.5 text-[11px] leading-relaxed opacity-90">
           <li>證明與獎狀依真實資料自動產生；管理員隨時可預覽、下載任何人的證明。</li>
           <li>
-            決選名次須先在「決選名次與痛點採用獎勵」設定名次並勾選官方確認，才會列入獎狀與獎勵清單。
+            決選名次須先在「④ 決選名次確認」設定並勾選官方確認，或套用上方預設結果，才會列入獎狀與獎勵清單。
           </li>
           <li>按下「確認名次並開放下載」後，要到 12/16 00:00 公布結果時才同步開放下載（創星季個人選單「參賽證明與獎狀」），並自動發放點數獎勵；沒有參賽資格或未獲獎者無法下載。</li>
           <li>點數依競賽辦法自動計算、每筆只入帳一次；現金獎金與實體好禮仍需人工發放。</li>
@@ -258,27 +290,8 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         </ul>
       </div>
 
-      <input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="搜尋姓名、團隊、作品或證書編號"
-        className="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm"
-      />
 
-      {loading ? (
-        <div className="py-10 flex items-center justify-center gap-2 text-sm text-stone-500">
-          <Loader2 className="w-4 h-4 animate-spin" /> 產生中…
-        </div>
-      ) : error ? (
-        <p className="text-sm text-rose-600">{error}</p>
-      ) : (
-        <>
-          {rankingPreview && (
-            <p className="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-bold">
-              目前尚未確認名次：下方的獎狀、點數獎勵與痛點採用好禮為依「預設決選結果」試算的預覽，公布時才會正式生效。
-            </p>
-          )}
-          <DefaultRankingSection items={defaultRanking} applying={applyingDefault} released={release.released} onApply={applyDefault} onSaved={load} onToast={onToast} />
+          <Step n="3" title="結果通知信" desc="公布前先產生證書圖檔（信件附件）；公布後可一次寄出、查看狀態或手動勾選。" />
           <NotifySection
             items={notifications}
             mailerConfigured={mailerConfigured}
@@ -290,14 +303,24 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
             onToast={onToast}
             onMarked={load}
           />
+
+          <Step n="4" title="點數獎勵發放" desc="公布時自動入帳，每筆只發一次；現金與好禮需人工處理。" />
           <RewardsTable
             rewards={rewards}
             canDistribute={release.released && openReached}
             distributing={distributing}
             onDistribute={runDistribute}
           />
+
+          <Step n="5" title="證明與獎狀檢查" desc="預覽、下載任何人的證明，確認名稱與內容正確。" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜尋姓名、團隊、作品或證書編號"
+            className="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm"
+          />
           <Section
-            title={`獎勵清單（決選與痛點採用，${majorAwards.length}）`}
+            title={`獎狀：決選與痛點採用（${majorAwards.length}）`}
             list={majorAwards.filter(match)}
             busy={busy}
             onDownload={dl}
@@ -305,7 +328,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
             empty="尚無已確認的決選名次。"
           />
           <Section
-            title={`痛點提出獎（${painSubmit.length}）`}
+            title={`獎狀：痛點提出獎（${painSubmit.length}）`}
             list={painSubmit.filter(match)}
             busy={busy}
             onDownload={dl}
