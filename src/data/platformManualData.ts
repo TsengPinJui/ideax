@@ -41,6 +41,17 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#349',
+    version: 'v5.0.9',
+    releaseDate: '2026.12.06',
+    releaseTime: '17:04',
+    author: 'IdeaX 核心工程團隊',
+    summary: '前三名通知信加註帳戶回傳期限',
+    changes: [
+      '前三名通知信註明：請於收到通知一周內回傳金融收款帳戶資訊至主辦單位郵箱，逾期視同放棄',
+    ],
+  },
+  {
     seqNumber: '#348',
     version: 'v5.0.8',
     releaseDate: '2026.12.04',
@@ -4309,6 +4320,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#349** | **v5.0.9** | 2026.12.06 | 17:04 | IdeaX 創點子核心 | 前三名通知信加註帳戶回傳期限 |
 | **#348** | **v5.0.8** | 2026.12.04 | 23:31 | IdeaX 創點子核心 | 創星季管理員功能列重新整理 |
 | **#347** | **v5.0.7** | 2026.12.04 | 23:19 | IdeaX 創點子核心 | 後台功能列依作業流程重新編排 |
 | **#346** | **v5.0.6** | 2026.12.04 | 23:17 | IdeaX 創點子核心 | 通知信手動勾選確認與寄出時間 |
