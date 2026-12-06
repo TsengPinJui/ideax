@@ -66,8 +66,10 @@ function buildMessage(name: string, certs: CompetitionCertificate[], points: num
   const hasTop3 = cashAwards.length > 0;
   const cashLines = cashAwards.map((c) => `・${c.title}${c.proposalTitle ? `（${c.proposalTitle}）` : ''}：現金 NT$${CASH[c.awardKey!].toLocaleString()}`);
   const bankLines = [
-    '【領取現金獎金：請回覆此信提供以下資料】',
+    '【領取現金獎金】',
     ...cashLines,
+    '請於收到本通知的一周內回傳您的金融收款帳戶資訊至本郵箱，逾期視同放棄。',
+    '需提供資料：',
     '1. 領獎人姓名（須與帳戶戶名相同）',
     '2. 銀行名稱與分行',
     '3. 帳號',
@@ -114,7 +116,8 @@ function buildMessage(name: string, certs: CompetitionCertificate[], points: num
       ${
         hasTop3
           ? `<div style="margin:14px 0;padding:14px 16px;border-radius:14px;background:#ECFDF5;border:1px solid #A7F3D0;">
-          <p style="margin:0 0 6px 0;font-weight:800;color:#065F46;">領取現金獎金：請回覆此信提供以下資料</p>
+          <p style="margin:0 0 6px 0;font-weight:800;color:#065F46;">領取現金獎金</p>
+          <p style="margin:0 0 8px 0;font-weight:800;color:#B91C1C;">請於收到本通知的一周內回傳您的金融收款帳戶資訊至本郵箱，逾期視同放棄。</p>
           <p style="margin:0 0 8px 0;color:#047857;">${cashLines.map(escapeHtml).join('<br>')}</p>
           <p style="margin:0;color:#3F3A30;">1. 領獎人姓名（須與帳戶戶名相同）<br>2. 銀行名稱與分行<br>3. 帳號<br>4. 存摺封面影本<br>5. 身分證正反面影本（依法開立所得稅扣繳憑單使用）</p>
           <p style="margin:8px 0 0 0;font-size:13px;color:#6B6455;">依競賽辦法，獎金以新台幣匯入中華民國（臺灣）境內金融機構或郵局帳戶，不支援境外帳戶；相關所得稅依法辦理扣繳。</p>
