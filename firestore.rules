@@ -12,12 +12,11 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         ('admin' in request.auth.token && request.auth.token.admin == true) ||
         request.auth.uid in ['3uFheztxFGUlsLy2hbVHNVFduTK2', 'ZRXZWS8iiPg91CUV6vQrehK6ZW62'] ||
-        (request.auth.token.email != null &&
+        (request.auth.token.email != null && request.auth.token.get('email_verified', false) == true &&
           request.auth.token.email.lower() in ['john25893619@gmail.com', 'c502828987@gmail.com', 'ideax.office@gmail.com']) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin' ||
-           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountType', '') == 'admin' ||
-           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isInitialAdmin', false) == true))
+           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountType', '') == 'admin'))
       );
     }
 
@@ -266,7 +265,14 @@ service cloud.firestore {
         request.resource.data.get('level', 1) == 1 &&
         request.resource.data.get('role', '') != 'admin' &&
         request.resource.data.get('accountType', '') != 'admin' &&
-        request.resource.data.get('isBlocked', false) == false
+        request.resource.data.get('isBlocked', false) == false &&
+        // 建立時不可自帶管理員或官方徽章欄位
+        request.resource.data.get('isInitialAdmin', false) == false &&
+        request.resource.data.get('isSiteAAdmin', false) == false &&
+        request.resource.data.get('isSiteBAdmin', false) == false &&
+        request.resource.data.get('adminSites', []).size() == 0 &&
+        request.resource.data.get('adminIdentityBadge', '') in ['', null] &&
+        !('創之星' in request.resource.data.get('competitionBadges', []))
       );
       allow update: if isAdmin() || (
         isUserOwner(userId) &&
@@ -275,6 +281,8 @@ service cloud.firestore {
         request.resource.data.get('role', '') != 'admin' &&
         request.resource.data.get('accountType', '') != 'admin' &&
         !becomesVerified('realNameAuthStatus') &&
+        // 「創之星」為官方於公布結果時核發，本人不可自行加上
+        (!('創之星' in request.resource.data.get('competitionBadges', [])) || ('創之星' in resource.data.get('competitionBadges', []))) &&
         !becomesVerified('expertCertStatus') &&
         !(request.resource.data.get('verifiedExpert', false) == true && resource.data.get('verifiedExpert', false) != true) &&
         (!('verifiedBadge' in request.resource.data.diff(resource.data).affectedKeys()) ||
