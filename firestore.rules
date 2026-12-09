@@ -396,7 +396,9 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /competition_proposals/{id} {
-      allow read: if true;
+      // 公開內容一律經伺服器 API 過濾後提供（公布前隱藏名次、不公開時隱藏詳細內容與企劃書）；
+      // 前端直接讀取原始文件僅限管理員與提案者本人，避免繞過過濾。
+      allow read: if isAdmin() || (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid);
       allow write: if isAdmin();
     }
     match /_connection_test/{id} {
