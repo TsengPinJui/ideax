@@ -134501,6 +134501,7 @@ __export(competitionService_exports, {
   CERTIFICATE_OPEN_AT: () => CERTIFICATE_OPEN_AT,
   FieldValue: () => FieldValue3,
   INITIAL_SITE_VISITS_BASE: () => INITIAL_SITE_VISITS_BASE,
+  PROPOSAL_CONTENT_PRIVATE_NOTE: () => PROPOSAL_CONTENT_PRIVATE_NOTE,
   addProposalComment: () => addProposalComment,
   adminAuth: () => adminAuth,
   adminDb: () => adminDb,
@@ -134528,12 +134529,14 @@ __export(competitionService_exports, {
   getUserLikedProposalIds: () => getUserLikedProposalIds,
   hasAdminCredentials: () => hasAdminCredentials,
   incrementProposalView: () => incrementProposalView,
+  isProposalContentPrivate: () => isProposalContentPrivate,
   isVerifiedAdmin: () => isVerifiedAdmin,
   isVerifiedExpert: () => isVerifiedExpert,
   matchDefaultRanking: () => matchDefaultRanking,
   patchMirrorDoc: () => patchMirrorDoc,
   recordRealPresenceHeartbeat: () => recordRealPresenceHeartbeat,
   recordRealSiteVisit: () => recordRealSiteVisit,
+  redactSolutionMirrorsOnce: () => redactSolutionMirrorsOnce,
   registerParticipant: () => registerParticipant,
   registerParticipantTeam: () => registerParticipantTeam,
   reviewProposalByAdmin: () => reviewProposalByAdmin,
@@ -136747,7 +136750,50 @@ async function getDefaultPreviewRanks() {
   }
   return m2;
 }
-var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META, DEFAULT_RANKING_DOC;
+async function isProposalContentPrivate() {
+  try {
+    const snap = await adminDb.collection("competition_settings").doc("visibility").get();
+    const d = snap.exists ? snap.data() : null;
+    return d?.contentPrivate === false ? false : true;
+  } catch {
+    return true;
+  }
+}
+async function redactSolutionMirrorsOnce() {
+  if (mirrorsRedacted) return { redacted: 0 };
+  let redacted = 0;
+  const snap = await adminDb.collection("answers").where("isStarSeasonSolution", "==", true).get();
+  for (const d of snap.docs) {
+    const a = d.data() || {};
+    if (a.contentRedacted) continue;
+    let summary = "";
+    try {
+      const p = await adminDb.collection("competition_proposals").doc(String(a.starSeasonProposalId || "")).get();
+      summary = p.exists ? String(p.data()?.summary || "").trim() : "";
+    } catch {
+    }
+    const title = String(a.title || "").trim();
+    const link = a.exclusiveChallengeUrl ? `
+
+\u{1F517} \u53C3\u8CFD\u7DB2\u7AD9\u5C08\u5C6C\u5C08\u6848\u9023\u7D50\uFF1A${a.exclusiveChallengeUrl}` : "";
+    await adminDb.collection("answers").doc(d.id).set(
+      {
+        content: `\u{1F4A1}\u3010\u5275\u661F\u5B63\u63D0\u6848\u89E3\u65B9\u3011${title}${summary ? `
+
+${summary}` : ""}
+
+\uFF08${PROPOSAL_CONTENT_PRIVATE_NOTE}\uFF09${link}`,
+        contentRedacted: true,
+        contentRedactedAt: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      { merge: true }
+    );
+    redacted++;
+  }
+  mirrorsRedacted = true;
+  return { redacted };
+}
+var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META, DEFAULT_RANKING_DOC, PROPOSAL_CONTENT_PRIVATE_NOTE, mirrorsRedacted;
 var init_competitionService = __esm({
   "server/competitionService.ts"() {
     init_app();
@@ -137042,6 +137088,8 @@ var init_competitionService = __esm({
       pain_point_submit: { title: "\u75DB\u9EDE\u63D0\u51FA\u734E", reward: "200 \u9EDE IdeaX \u5275\u9EDE\u5B50\u5E73\u53F0\u9EDE\u6578\uFF08\u50F9\u503C NT$250\uFF0C\u6548\u671F 60 \u65E5\uFF09" }
     };
     DEFAULT_RANKING_DOC = { col: "competition_settings", id: "default_ranking" };
+    PROPOSAL_CONTENT_PRIVATE_NOTE = "\u6A21\u64EC\u52DF\u8CC7\u968E\u6BB5\u5DF2\u7D50\u675F\uFF0C\u63D0\u6848\u5167\u5BB9\u8F49\u70BA\u4E0D\u516C\u958B\u986F\u793A";
+    mirrorsRedacted = false;
   }
 });
 
@@ -172198,9 +172246,34 @@ async function viewerOf(req) {
     return { admin: false };
   }
 }
-function sanitizeProposalForViewer(p, viewer, published) {
+var CONTENT_FIELDS = [
+  "description",
+  "sections",
+  "technicalFeasibility",
+  "marketAnalysis",
+  "businessModelFinancials",
+  "externalLink",
+  "demoUrl",
+  "targetGoal",
+  "referencedPainPoint",
+  "youtubeUrl",
+  "updateLogs",
+  "mindMap"
+];
+function sanitizeProposalForViewer(p, viewer, published, contentPrivate = false) {
   if (!p || typeof p !== "object") return p;
   const o = { ...p };
+  const isOwner = Boolean(viewer.uid && viewer.uid === o.authorId);
+  if (contentPrivate && o.stage === "solution" && !viewer.admin && !isOwner) {
+    CONTENT_FIELDS.forEach((k) => delete o[k]);
+    const cover = o.cardDisplayImage || (Array.isArray(o.images) ? o.images[0] : void 0);
+    o.images = cover ? [cover] : [];
+    o.coverMode = "custom_image";
+    o.description = "";
+    o.contentHidden = true;
+    o.contentHiddenNote = PROPOSAL_CONTENT_PRIVATE_NOTE;
+    o.attachmentsPrivate = true;
+  }
   if (!viewer.admin && !published) RANK_FIELDS.forEach((k) => delete o[k]);
   if (o.attachmentsPrivate && !viewer.admin && (!viewer.uid || viewer.uid !== o.authorId)) {
     delete o.attachmentUrl;
@@ -172215,6 +172288,7 @@ function sanitizeProposalForViewer(p, viewer, published) {
 router.get("/proposals-text", async (_req, res) => {
   try {
     const list = await getPublicProposals("solution", void 0);
+    const contentPrivate = await isProposalContentPrivate();
     const clean = (v) => {
       if (typeof v === "string") {
         if (v.startsWith("data:") || v.length > 1e3 && /^[A-Za-z0-9+/=\s]+$/.test(v.slice(0, 2e3))) return "[file]";
@@ -172233,12 +172307,14 @@ router.get("/proposals-text", async (_req, res) => {
       supportPoints: p.supportPoints || 0,
       sourcePainPointTitle: p.sourcePainPointTitle,
       summary: p.summary,
-      description: p.description,
-      technicalFeasibility: p.technicalFeasibility,
-      marketAnalysis: p.marketAnalysis,
-      businessModelFinancials: p.businessModelFinancials,
-      proposalProgressStage: p.proposalProgressStage,
-      externalLink: p.externalLink
+      ...contentPrivate ? { contentHidden: true, contentHiddenNote: PROPOSAL_CONTENT_PRIVATE_NOTE } : {
+        description: p.description,
+        technicalFeasibility: p.technicalFeasibility,
+        marketAnalysis: p.marketAnalysis,
+        businessModelFinancials: p.businessModelFinancials,
+        proposalProgressStage: p.proposalProgressStage,
+        externalLink: p.externalLink
+      }
     }));
     res.set("Cache-Control", "no-store");
     res.json({ success: true, count: items.length, proposals: items });
@@ -172257,8 +172333,9 @@ router.get("/proposals", async (req, res) => {
       authUid = void 0;
     }
     const rawProposals = await getPublicProposals(stage, track, authUid ? { authorId: authUid } : void 0);
-    const [viewer, published] = await Promise.all([viewerOf(req), resultsPublishedNow()]);
-    const proposals = rawProposals.map((p) => sanitizeProposalForViewer(p, viewer, published));
+    const [viewer, published, contentPrivate] = await Promise.all([viewerOf(req), resultsPublishedNow(), isProposalContentPrivate()]);
+    if (contentPrivate) redactSolutionMirrorsOnce().catch((e2) => console.warn("[visibility] redact mirrors failed:", e2?.message));
+    const proposals = rawProposals.map((p) => sanitizeProposalForViewer(p, viewer, published, contentPrivate));
     if (authUid) res.set("Cache-Control", "private, no-store");
     if (req.query.lite === "1") {
       const stripInline = (v) => {
@@ -172284,9 +172361,9 @@ router.get("/proposals/:id", async (req, res) => {
     if (!doc3.exists) {
       return res.status(404).json({ success: false, error: "\u627E\u4E0D\u5230\u8A72\u7AF6\u8CFD\u63D0\u6848" });
     }
-    const [viewer, published] = await Promise.all([viewerOf(req), resultsPublishedNow()]);
+    const [viewer, published, contentPrivate] = await Promise.all([viewerOf(req), resultsPublishedNow(), isProposalContentPrivate()]);
     res.set("Cache-Control", "private, no-store");
-    res.json({ success: true, proposal: sanitizeProposalForViewer(doc3.data(), viewer, published) });
+    res.json({ success: true, proposal: sanitizeProposalForViewer(doc3.data(), viewer, published, contentPrivate) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -176943,7 +177020,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.0.10";
+var APP_VERSION = "5.0.11";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

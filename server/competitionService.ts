@@ -3249,3 +3249,52 @@ export async function getDefaultPreviewRanks(): Promise<Map<string, number>> {
   } catch {}
   return m;
 }
+
+// =============================================================================
+// 提案內容不公開：模擬募資階段結束後，創新提案只公開標題、摘要與封面
+// =============================================================================
+export const PROPOSAL_CONTENT_PRIVATE_NOTE = '模擬募資階段已結束，提案內容轉為不公開顯示';
+
+/** 是否隱藏創新提案內容（預設隱藏；competition_settings/visibility.contentPrivate=false 可改回公開） */
+export async function isProposalContentPrivate(): Promise<boolean> {
+  try {
+    const snap = await adminDb.collection('competition_settings').doc('visibility').get();
+    const d: any = snap.exists ? snap.data() : null;
+    return d?.contentPrivate === false ? false : true;
+  } catch {
+    return true;
+  }
+}
+
+let mirrorsRedacted = false;
+/**
+ * 舊站「解方回答」鏡像（answers/ans-<提案ID>）原本存有完整內文，可被前端直接讀取。
+ * 改寫為只保留標題、摘要與不公開說明（完整內容仍保存在 competition_proposals）。冪等。
+ */
+export async function redactSolutionMirrorsOnce(): Promise<{ redacted: number }> {
+  if (mirrorsRedacted) return { redacted: 0 };
+  let redacted = 0;
+  const snap = await adminDb.collection('answers').where('isStarSeasonSolution', '==', true).get();
+  for (const d of snap.docs as any[]) {
+    const a = d.data() || {};
+    if (a.contentRedacted) continue;
+    let summary = '';
+    try {
+      const p = await adminDb.collection('competition_proposals').doc(String(a.starSeasonProposalId || '')).get();
+      summary = p.exists ? String((p.data() as any)?.summary || '').trim() : '';
+    } catch {}
+    const title = String(a.title || '').trim();
+    const link = a.exclusiveChallengeUrl ? `\n\n🔗 參賽網站專屬專案連結：${a.exclusiveChallengeUrl}` : '';
+    await adminDb.collection('answers').doc(d.id).set(
+      {
+        content: `💡【創星季提案解方】${title}${summary ? `\n\n${summary}` : ''}\n\n（${PROPOSAL_CONTENT_PRIVATE_NOTE}）${link}`,
+        contentRedacted: true,
+        contentRedactedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+    redacted++;
+  }
+  mirrorsRedacted = true;
+  return { redacted };
+}

@@ -4679,7 +4679,7 @@ export const StarSeasonView: React.FC<StarSeasonViewProps> = ({
                   {selectedProposalForDetail.stage === 'pain_point' ? '痛點深入說明' : '詳細內容或企畫書'}
                 </h4>
                 <div className="text-stone-700 leading-relaxed bg-stone-50 p-3.5 rounded-xl border border-stone-200 whitespace-pre-line">
-                  {selectedProposalForDetail.description || selectedProposalForDetail.summary}
+                  {(selectedProposalForDetail as any).contentHidden ? `${selectedProposalForDetail.summary || ''}\n\n（${(selectedProposalForDetail as any).contentHiddenNote}）` : selectedProposalForDetail.description || selectedProposalForDetail.summary}
                 </div>
               </div>
 

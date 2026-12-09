@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#351',
+    version: 'v5.0.11',
+    releaseDate: '2026.12.09',
+    releaseTime: '19:30',
+    author: 'IdeaX 核心工程團隊',
+    summary: '模擬募資階段結束，創新提案內容轉為不公開顯示',
+    changes: [
+      '創新提案僅公開標題、摘要、封面與團隊名稱，詳細內容與企劃書附件轉為不公開，並標示「模擬募資階段已結束，提案內容轉為不公開顯示」',
+      '提案者本人與主辦單位仍可查看完整內容',
+    ],
+  },
+  {
     seqNumber: '#350',
     version: 'v5.0.10',
     releaseDate: '2026.12.09',
@@ -4332,6 +4344,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#351** | **v5.0.11** | 2026.12.09 | 19:30 | IdeaX 創點子核心 | 創新提案內容轉為不公開顯示 |
 | **#350** | **v5.0.10** | 2026.12.09 | 19:22 | IdeaX 創點子核心 | 公布前隱藏名次；企劃書可設為僅主辦查閱 |
 | **#349** | **v5.0.9** | 2026.12.06 | 17:04 | IdeaX 創點子核心 | 前三名通知信加註帳戶回傳期限 |
 | **#348** | **v5.0.8** | 2026.12.04 | 23:31 | IdeaX 創點子核心 | 創星季管理員功能列重新整理 |

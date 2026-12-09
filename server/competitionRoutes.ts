@@ -50,6 +50,9 @@ import {
   getCertificateReleaseState,
   setCertificateReleaseState,
   CERTIFICATE_OPEN_AT,
+  isProposalContentPrivate,
+  redactSolutionMirrorsOnce,
+  PROPOSAL_CONTENT_PRIVATE_NOTE,
   matchDefaultRanking,
   applyDefaultRanking,
   saveDefaultRankingFromText,
@@ -230,9 +233,25 @@ async function viewerOf(req: Request): Promise<{ uid?: string; admin: boolean }>
     return { admin: false };
   }
 }
-function sanitizeProposalForViewer(p: any, viewer: { uid?: string; admin: boolean }, published: boolean): any {
+const CONTENT_FIELDS = [
+  'description', 'sections', 'technicalFeasibility', 'marketAnalysis', 'businessModelFinancials',
+  'externalLink', 'demoUrl', 'targetGoal', 'referencedPainPoint', 'youtubeUrl', 'updateLogs', 'mindMap',
+];
+function sanitizeProposalForViewer(p: any, viewer: { uid?: string; admin: boolean }, published: boolean, contentPrivate = false): any {
   if (!p || typeof p !== 'object') return p;
   const o: any = { ...p };
+  const isOwner = Boolean(viewer.uid && viewer.uid === o.authorId);
+  // 模擬募資階段結束：創新提案只公開標題、摘要與封面
+  if (contentPrivate && o.stage === 'solution' && !viewer.admin && !isOwner) {
+    CONTENT_FIELDS.forEach((k) => delete o[k]);
+    const cover = o.cardDisplayImage || (Array.isArray(o.images) ? o.images[0] : undefined);
+    o.images = cover ? [cover] : [];
+    o.coverMode = 'custom_image';
+    o.description = '';
+    o.contentHidden = true;
+    o.contentHiddenNote = PROPOSAL_CONTENT_PRIVATE_NOTE;
+    o.attachmentsPrivate = true;
+  }
   if (!viewer.admin && !published) RANK_FIELDS.forEach((k) => delete o[k]);
   if (o.attachmentsPrivate && !viewer.admin && (!viewer.uid || viewer.uid !== o.authorId)) {
     delete o.attachmentUrl;
@@ -248,6 +267,7 @@ function sanitizeProposalForViewer(p: any, viewer: { uid?: string; admin: boolea
 router.get('/proposals-text', async (_req: Request, res: Response) => {
   try {
     const list = await getPublicProposals('solution' as StarSeasonStage, undefined);
+    const contentPrivate = await isProposalContentPrivate();
     const clean = (v: any): any => {
       if (typeof v === 'string') {
         if (v.startsWith('data:') || (v.length > 1000 && /^[A-Za-z0-9+/=\s]+$/.test(v.slice(0, 2000)))) return '[file]';
@@ -262,10 +282,15 @@ router.get('/proposals-text', async (_req: Request, res: Response) => {
       .map((p: any) => clean({
         id: p.id, title: p.title, track: p.track, authorName: p.authorName, teamName: p.teamName,
         supportPoints: p.supportPoints || 0, sourcePainPointTitle: p.sourcePainPointTitle,
-        summary: p.summary, description: p.description,
-        technicalFeasibility: p.technicalFeasibility, marketAnalysis: p.marketAnalysis,
-        businessModelFinancials: p.businessModelFinancials, proposalProgressStage: p.proposalProgressStage,
-        externalLink: p.externalLink,
+        summary: p.summary,
+        ...(contentPrivate
+          ? { contentHidden: true, contentHiddenNote: PROPOSAL_CONTENT_PRIVATE_NOTE }
+          : {
+              description: p.description,
+              technicalFeasibility: p.technicalFeasibility, marketAnalysis: p.marketAnalysis,
+              businessModelFinancials: p.businessModelFinancials, proposalProgressStage: p.proposalProgressStage,
+              externalLink: p.externalLink,
+            }),
       }));
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, count: items.length, proposals: items });
@@ -283,8 +308,9 @@ router.get('/proposals', async (req: Request, res: Response) => {
     let authUid: string | undefined;
     try { authUid = (await verifyAuthToken(req.headers.authorization))?.uid; } catch { authUid = undefined; }
     const rawProposals = await getPublicProposals(stage, track, authUid ? { authorId: authUid } : undefined);
-    const [viewer, published] = await Promise.all([viewerOf(req), resultsPublishedNow()]);
-    const proposals = rawProposals.map((p: any) => sanitizeProposalForViewer(p, viewer, published));
+    const [viewer, published, contentPrivate] = await Promise.all([viewerOf(req), resultsPublishedNow(), isProposalContentPrivate()]);
+    if (contentPrivate) redactSolutionMirrorsOnce().catch((e) => console.warn('[visibility] redact mirrors failed:', e?.message));
+    const proposals = rawProposals.map((p: any) => sanitizeProposalForViewer(p, viewer, published, contentPrivate));
     if (authUid) res.set('Cache-Control', 'private, no-store');
     // lite=1：移除內嵌的 base64 圖片／檔案內容，只回傳文字（列表資料原本可達數 MB）
     if (req.query.lite === '1') {
@@ -314,9 +340,9 @@ router.get('/proposals/:id', async (req: Request, res: Response) => {
     if (!doc.exists) {
       return res.status(404).json({ success: false, error: '找不到該競賽提案' });
     }
-    const [viewer, published] = await Promise.all([viewerOf(req), resultsPublishedNow()]);
+    const [viewer, published, contentPrivate] = await Promise.all([viewerOf(req), resultsPublishedNow(), isProposalContentPrivate()]);
     res.set('Cache-Control', 'private, no-store');
-    res.json({ success: true, proposal: sanitizeProposalForViewer(doc.data(), viewer, published) });
+    res.json({ success: true, proposal: sanitizeProposalForViewer(doc.data(), viewer, published, contentPrivate) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

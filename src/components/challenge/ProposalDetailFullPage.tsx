@@ -1014,7 +1014,12 @@ export const ProposalDetailFullPage: React.FC<ProposalDetailFullPageProps> = ({
               <span>{proposal.stage === 'pain_point' ? '痛點深入說明' : '詳細內容或企畫書'}</span>
             </h3>
 
-            {sections.length > 0 ? (
+            {(proposal as any).contentHidden ? (
+              <div className="p-5 rounded-2xl bg-stone-50 border border-stone-200 text-sm text-stone-600 font-bold flex items-center gap-2">
+                <FileText className="w-4 h-4 text-stone-400 shrink-0" />
+                <span>{(proposal as any).contentHiddenNote || '模擬募資階段已結束，提案內容轉為不公開顯示'}</span>
+              </div>
+            ) : sections.length > 0 ? (
               <ProposalRichContentDisplay
                 sections={sections}
                 attachments={attachments}
@@ -1145,7 +1150,7 @@ export const ProposalDetailFullPage: React.FC<ProposalDetailFullPageProps> = ({
           )}
 
           {/* 企劃書附件設為僅主辦單位查閱時的說明 */}
-          {(proposal as any).attachmentsHidden && (
+          {(proposal as any).attachmentsHidden && !(proposal as any).contentHidden && (
             <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-stone-600 flex items-center gap-2">
               <FileText className="w-4 h-4 text-stone-400 shrink-0" />
               <span>完整企劃書僅供主辦單位與評審查閱。</span>
