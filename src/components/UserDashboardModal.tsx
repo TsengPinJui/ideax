@@ -742,6 +742,13 @@ export const UserDashboardModal: React.FC<UserDashboardModalProps> = ({
     }
   }, [initialTab]);
 
+  // 非管理員不得停留在管理員分頁（例如由連結直接開啟 admin_ 開頭的分頁）
+  React.useEffect(() => {
+    if (currentUser.role !== 'admin' && String(activeTab || '').startsWith('admin_')) {
+      setActiveTab('overview');
+    }
+  }, [activeTab, currentUser.role]);
+
   // 當從右上角點數餘額點擊進入時，自動導覽並滾動至「點數」區塊
   React.useEffect(() => {
     if (initialTab === 'points_receivables' || initialScrollTarget) {

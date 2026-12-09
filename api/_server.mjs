@@ -135014,14 +135014,10 @@ async function isVerifiedAdmin(uid, tokenEmail) {
     const userRecord = await adminAuth.getUser(uid);
     if (userRecord.customClaims?.admin === true) return remember(true);
     const email = (userRecord.email || "").toLowerCase();
-    if (email && getAdminEmailAllowlist().includes(email)) return remember(true);
+    if (email && userRecord.emailVerified === true && getAdminEmailAllowlist().includes(email)) return remember(true);
   } catch {
   }
-  const isAdminProfile = (uData) => {
-    const uEmail = String(uData?.email || "").toLowerCase();
-    if (uEmail && getAdminEmailAllowlist().includes(uEmail)) return true;
-    return uData?.role === "admin" || uData?.accountType === "admin" || uData?.isInitialAdmin === true;
-  };
+  const isAdminProfile = (uData) => uData?.role === "admin" || uData?.accountType === "admin";
   if (hasAdminCredentials) {
     try {
       const { getFirestore: getFirestore3 } = await Promise.resolve().then(() => (init_firestore(), firestore_exports));
@@ -135040,16 +135036,12 @@ async function isVerifiedAdmin(uid, tokenEmail) {
     const userDoc = await adminDb.collection("users").doc(uid).get();
     if (userDoc.exists) {
       const uData = userDoc.data();
-      const uEmail = (uData?.email || "").toLowerCase();
-      if (uEmail && getAdminEmailAllowlist().includes(uEmail)) return remember(true);
-      if (uData?.role === "admin" || uData?.accountType === "admin" || uData?.isInitialAdmin === true) return remember(true);
+      if (uData?.role === "admin" || uData?.accountType === "admin") return remember(true);
     }
     const byAuthSnap = await adminDb.collection("users").where("authUid", "==", uid).limit(1).get();
     if (!byAuthSnap.empty) {
       const uData = byAuthSnap.docs[0].data();
-      const uEmail = (uData?.email || "").toLowerCase();
-      if (uEmail && getAdminEmailAllowlist().includes(uEmail)) return remember(true);
-      if (uData?.role === "admin" || uData?.accountType === "admin" || uData?.isInitialAdmin === true) return remember(true);
+      if (uData?.role === "admin" || uData?.accountType === "admin") return remember(true);
     }
   } catch {
   }
@@ -172268,7 +172260,7 @@ async function isContentOwner(docData, uid) {
 }
 function stripUserSecretsForPublic(u) {
   if (!u || typeof u !== "object") return u;
-  const { password, realNameAuthData, realNameData, phone, email, bankAccount, idNumber, address, ...rest } = u;
+  const { password, realNameAuthData, realNameData, phone, email, bankAccount, idNumber, address, annualSalary, surveyData, ...rest } = u;
   return rest;
 }
 router.get("/check-embed", async (req, res) => {
@@ -172398,6 +172390,13 @@ function sanitizeProposalForViewer(p, viewer, published, contentPrivate = false)
     o.attachmentsPrivate = true;
   }
   if (!viewer.admin && !published) RANK_FIELDS.forEach((k) => delete o[k]);
+  if (!viewer.admin) {
+    ["supporterCount", "likedUserIds", "reviewedBy", "ambassadorCode", "referredByAmbassadorCode"].forEach((k) => delete o[k]);
+    if (!viewer.uid || viewer.uid !== o.authorId) {
+      delete o.authorEmail;
+      delete o.reviewNote;
+    }
+  }
   if (o.attachmentsPrivate && !viewer.admin && (!viewer.uid || viewer.uid !== o.authorId)) {
     delete o.attachmentUrl;
     delete o.attachmentName;
@@ -173987,7 +173986,7 @@ async function requireAdminMiddleware(req, res, next) {
         error: req.headers.authorization ? "\u672A\u6388\u6B0A\uFF1A\u767B\u5165\u6191\u8B49\u7121\u6548\u6216\u5DF2\u904E\u671F\uFF0C\u8ACB\u767B\u51FA\u5F8C\u91CD\u65B0\u4EE5\u7BA1\u7406\u54E1 Email \u767B\u5165" : "\u672A\u6388\u6B0A\uFF1A\u6C92\u6709\u767B\u5165\u6191\u8B49\uFF0C\u8ACB\u4EE5\u7BA1\u7406\u54E1 Email \u767B\u5165\uFF08\u4E0D\u80FD\u7528\u672C\u6A5F\u5E33\u865F\u5207\u63DB\uFF09"
       });
     }
-    if (!await isVerifiedAdmin(authUser.uid, authUser.email)) {
+    if (!await isVerifiedAdmin(authUser.uid, authUser.emailVerified ? authUser.email : void 0)) {
       return res.status(403).json({
         success: false,
         error: `\u672A\u6388\u6B0A\uFF1A${authUser.email || authUser.uid} \u4E0D\u5728\u7BA1\u7406\u54E1\u540D\u55AE\u3002\u8ACB\u78BA\u8A8D Vercel \u7684 ADMIN_EMAILS \u5305\u542B\u6B64 Email \u4E14\u5DF2\u5B8C\u6210 Email \u9A57\u8B49\uFF0C\u6216\u5728 Firestore \u7684 admins \u5EFA\u7ACB\u6587\u4EF6 ${authUser.uid}`
@@ -177164,7 +177163,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.1.0";
+var APP_VERSION = "5.1.1";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([
@@ -181726,7 +181725,7 @@ app.post("/api/me/active", async (req, res) => {
 app.post("/api/admin/data-repair", async (req, res) => {
   try {
     const au = await verifyAuthToken(req.headers.authorization);
-    if (!au || !await isVerifiedAdmin(au.uid, au.email)) return res.status(403).json({ ok: false, error: "\u53EA\u6709\u7BA1\u7406\u54E1\u53EF\u4EE5\u4F7F\u7528" });
+    if (!au || !await isVerifiedAdmin(au.uid, au.emailVerified ? au.email : void 0)) return res.status(403).json({ ok: false, error: "\u53EA\u6709\u7BA1\u7406\u54E1\u53EF\u4EE5\u4F7F\u7528" });
     const wanted = Array.isArray(req.body?.categories) ? req.body.categories.map(String) : ALL_REPAIR_CATEGORIES;
     const categories = ALL_REPAIR_CATEGORIES.filter((c) => wanted.includes(c));
     if (!categories.length) return res.status(400).json({ ok: false, error: "\u8ACB\u81F3\u5C11\u9078\u4E00\u500B\u985E\u5225" });
@@ -181741,7 +181740,7 @@ app.post("/api/admin/data-repair", async (req, res) => {
 app.get("/api/admin/user-activity", async (req, res) => {
   try {
     const au = await verifyAuthToken(req.headers.authorization);
-    if (!au || !await isVerifiedAdmin(au.uid, au.email)) return res.status(403).json({ ok: false });
+    if (!au || !await isVerifiedAdmin(au.uid, au.emailVerified ? au.email : void 0)) return res.status(403).json({ ok: false });
     const snap = await adminDb.collection("user_activity").get();
     const map = {};
     snap.docs.forEach((d) => {
