@@ -47,7 +47,7 @@ import {
 } from '../../utils/proposalContentHelper';
 import { ProposalRichContentDisplay } from './ProposalRichContentDisplay';
 import { withdrawCompetitionProposal } from '../../services/competitionAdminSync';
-import { adminReviewProposal } from '../../services/competitionClientService';
+import { adminReviewProposal, setProposalAttachmentsPrivate } from '../../services/competitionClientService';
 import { findReferencedPainPoint, findProposalsReferencingPainPoint } from '../../utils/painPointLinking';
 import { isGuestPreviewOnly } from '../../utils/guestAccess';
 import { getYoutubeEmbedUrl } from '../../utils/youtubeUtils';
@@ -483,6 +483,29 @@ export const ProposalDetailFullPage: React.FC<ProposalDetailFullPageProps> = ({
                     <span>退回提案</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = !(proposal as any).attachmentsPrivate;
+                    if (!window.confirm(next ? '將此提案的企劃書附件設為「僅主辦單位與提案者本人可查閱」？\n提案名稱、摘要與內文仍公開。' : '將此提案的企劃書附件改回公開？')) return;
+                    try {
+                      await setProposalAttachmentsPrivate(proposal.id, next);
+                      alert(next ? '已設為僅主辦單位與提案者本人可查閱企劃書附件。' : '企劃書附件已改回公開。');
+                      window.location.reload();
+                    } catch (e: any) {
+                      alert(e.message || '設定失敗');
+                    }
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 transition-all cursor-pointer shadow-2xs active:scale-95 ${
+                    (proposal as any).attachmentsPrivate
+                      ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800'
+                      : 'border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-700'
+                  }`}
+                  title="設定企劃書附件是否公開"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{(proposal as any).attachmentsPrivate ? '企劃書：僅主辦' : '企劃書：公開'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsAdminDelistModalOpen(true)}
@@ -1119,6 +1142,17 @@ export const ProposalDetailFullPage: React.FC<ProposalDetailFullPageProps> = ({
                 </span>
               )}
             </div>
+          )}
+
+          {/* 企劃書附件設為僅主辦單位查閱時的說明 */}
+          {(proposal as any).attachmentsHidden && (
+            <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-stone-600 flex items-center gap-2">
+              <FileText className="w-4 h-4 text-stone-400 shrink-0" />
+              <span>完整企劃書僅供主辦單位與評審查閱。</span>
+            </div>
+          )}
+          {(proposal as any).attachmentsPrivate && !(proposal as any).attachmentsHidden && (
+            <p className="text-[11px] text-amber-700 font-bold">此提案的企劃書附件僅主辦單位與提案者本人可見。</p>
           )}
 
           {/* 簡報或附件檔案 */}

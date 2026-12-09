@@ -172167,6 +172167,51 @@ router.get("/config", (req, res) => {
     pointsConfig: COMPETITION_POINTS_CONFIG
   });
 });
+var RANK_FIELDS = [
+  "finalRank",
+  "finalAwardConfirmed",
+  "grantedStarBadge",
+  "defaultRankApplied",
+  "adoptedByWinningSolution",
+  "adoptedSourceApproved",
+  "adoptedSourceRewardStatus",
+  "finalScore",
+  "averageScore",
+  "judgeScores",
+  "finalScores"
+];
+async function resultsPublishedNow() {
+  try {
+    const st = await getCertificateReleaseState();
+    return Boolean(st.released) && Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime();
+  } catch {
+    return false;
+  }
+}
+async function viewerOf(req) {
+  try {
+    const u = await verifyAuthToken(req.headers.authorization);
+    if (!u) return { admin: false };
+    const admin = await isVerifiedAdmin(u.uid, u.emailVerified ? u.email : void 0);
+    return { uid: u.uid, admin };
+  } catch {
+    return { admin: false };
+  }
+}
+function sanitizeProposalForViewer(p, viewer, published) {
+  if (!p || typeof p !== "object") return p;
+  const o = { ...p };
+  if (!viewer.admin && !published) RANK_FIELDS.forEach((k) => delete o[k]);
+  if (o.attachmentsPrivate && !viewer.admin && (!viewer.uid || viewer.uid !== o.authorId)) {
+    delete o.attachmentUrl;
+    delete o.attachmentName;
+    delete o.attachmentSize;
+    delete o.attachmentMime;
+    delete o.attachments;
+    o.attachmentsHidden = true;
+  }
+  return o;
+}
 router.get("/proposals-text", async (_req, res) => {
   try {
     const list = await getPublicProposals("solution", void 0);
@@ -172211,7 +172256,9 @@ router.get("/proposals", async (req, res) => {
     } catch {
       authUid = void 0;
     }
-    const proposals = await getPublicProposals(stage, track, authUid ? { authorId: authUid } : void 0);
+    const rawProposals = await getPublicProposals(stage, track, authUid ? { authorId: authUid } : void 0);
+    const [viewer, published] = await Promise.all([viewerOf(req), resultsPublishedNow()]);
+    const proposals = rawProposals.map((p) => sanitizeProposalForViewer(p, viewer, published));
     if (authUid) res.set("Cache-Control", "private, no-store");
     if (req.query.lite === "1") {
       const stripInline = (v) => {
@@ -172237,7 +172284,24 @@ router.get("/proposals/:id", async (req, res) => {
     if (!doc3.exists) {
       return res.status(404).json({ success: false, error: "\u627E\u4E0D\u5230\u8A72\u7AF6\u8CFD\u63D0\u6848" });
     }
-    res.json({ success: true, proposal: doc3.data() });
+    const [viewer, published] = await Promise.all([viewerOf(req), resultsPublishedNow()]);
+    res.set("Cache-Control", "private, no-store");
+    res.json({ success: true, proposal: sanitizeProposalForViewer(doc3.data(), viewer, published) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/proposals/:id/attachments-private", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const id = String(req.params.id || "");
+    const ref = adminDb.collection("competition_proposals").doc(id);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ success: false, error: "\u627E\u4E0D\u5230\u63D0\u6848" });
+    const value = Boolean(req.body?.private);
+    await ref.set({ attachmentsPrivate: value, attachmentsPrivateBy: admin.uid, attachmentsPrivateAt: (/* @__PURE__ */ new Date()).toISOString() }, { merge: true });
+    res.json({ success: true, attachmentsPrivate: value });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -176879,7 +176943,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.0.9";
+var APP_VERSION = "5.0.10";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

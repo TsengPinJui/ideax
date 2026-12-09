@@ -203,6 +203,48 @@ router.get('/config', (req: Request, res: Response) => {
 });
 
 // 2-0. 已核准解方提案的純文字版（不含圖片與附件內容），供審閱與評分用
+
+// ============================================================================
+// 公開資料過濾：公布結果前隱藏名次與得獎欄位；企劃書可設為僅主辦單位（及提案者本人）查閱
+// ============================================================================
+const RANK_FIELDS = [
+  'finalRank', 'finalAwardConfirmed', 'grantedStarBadge', 'defaultRankApplied',
+  'adoptedByWinningSolution', 'adoptedSourceApproved', 'adoptedSourceRewardStatus',
+  'finalScore', 'averageScore', 'judgeScores', 'finalScores',
+];
+async function resultsPublishedNow(): Promise<boolean> {
+  try {
+    const st = await getCertificateReleaseState();
+    return Boolean(st.released) && Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime();
+  } catch {
+    return false;
+  }
+}
+async function viewerOf(req: Request): Promise<{ uid?: string; admin: boolean }> {
+  try {
+    const u = await verifyAuthToken(req.headers.authorization);
+    if (!u) return { admin: false };
+    const admin = await isVerifiedAdmin(u.uid, u.emailVerified ? u.email : undefined);
+    return { uid: u.uid, admin };
+  } catch {
+    return { admin: false };
+  }
+}
+function sanitizeProposalForViewer(p: any, viewer: { uid?: string; admin: boolean }, published: boolean): any {
+  if (!p || typeof p !== 'object') return p;
+  const o: any = { ...p };
+  if (!viewer.admin && !published) RANK_FIELDS.forEach((k) => delete o[k]);
+  if (o.attachmentsPrivate && !viewer.admin && (!viewer.uid || viewer.uid !== o.authorId)) {
+    delete o.attachmentUrl;
+    delete o.attachmentName;
+    delete o.attachmentSize;
+    delete o.attachmentMime;
+    delete o.attachments;
+    o.attachmentsHidden = true;
+  }
+  return o;
+}
+
 router.get('/proposals-text', async (_req: Request, res: Response) => {
   try {
     const list = await getPublicProposals('solution' as StarSeasonStage, undefined);
@@ -240,7 +282,9 @@ router.get('/proposals', async (req: Request, res: Response) => {
     // 登入者另外看得到自己待審核的提案（其他人仍只看得到審核通過的）
     let authUid: string | undefined;
     try { authUid = (await verifyAuthToken(req.headers.authorization))?.uid; } catch { authUid = undefined; }
-    const proposals = await getPublicProposals(stage, track, authUid ? { authorId: authUid } : undefined);
+    const rawProposals = await getPublicProposals(stage, track, authUid ? { authorId: authUid } : undefined);
+    const [viewer, published] = await Promise.all([viewerOf(req), resultsPublishedNow()]);
+    const proposals = rawProposals.map((p: any) => sanitizeProposalForViewer(p, viewer, published));
     if (authUid) res.set('Cache-Control', 'private, no-store');
     // lite=1：移除內嵌的 base64 圖片／檔案內容，只回傳文字（列表資料原本可達數 MB）
     if (req.query.lite === '1') {
@@ -270,7 +314,26 @@ router.get('/proposals/:id', async (req: Request, res: Response) => {
     if (!doc.exists) {
       return res.status(404).json({ success: false, error: '找不到該競賽提案' });
     }
-    res.json({ success: true, proposal: doc.data() });
+    const [viewer, published] = await Promise.all([viewerOf(req), resultsPublishedNow()]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, proposal: sanitizeProposalForViewer(doc.data(), viewer, published) });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：設定提案企劃書（附件）是否僅限主辦單位與提案者本人查閱
+router.post('/admin/proposals/:id/attachments-private', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const id = String(req.params.id || '');
+    const ref = adminDb.collection('competition_proposals').doc(id);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ success: false, error: '找不到提案' });
+    const value = Boolean(req.body?.private);
+    await ref.set({ attachmentsPrivate: value, attachmentsPrivateBy: admin.uid, attachmentsPrivateAt: new Date().toISOString() }, { merge: true });
+    res.json({ success: true, attachmentsPrivate: value });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
