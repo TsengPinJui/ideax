@@ -1562,18 +1562,7 @@ export async function confirmFinalAwardByAdmin(params: {
     updatedAt: now,
   });
 
-  // 前十名授予「創之星」徽章 (在舊站 users 中標記，不改 role 或 balance)
-  if (params.finalRank <= 10) {
-    const authorUserRef = adminDb.collection('users').doc(proposal.authorId);
-    batch.set(
-      authorUserRef,
-      {
-        competitionBadges: FieldValue.arrayUnion('創之星'),
-        updatedAt: now,
-      },
-      { merge: true }
-    );
-  }
+  // 「創之星」徽章改於公布結果時才授予（會員資料為公開可讀，提前寫入會洩漏得獎名單）
 
   // 處理痛點提案採用獎勵：價值$1500好禮（1200點提問金,用於IdeaX平台提問或使用特色功能）
   if (proposal.sourcePainPointProposalId && params.adoptedSourceApproved) {
@@ -3196,11 +3185,7 @@ export async function applyDefaultRanking(by: string): Promise<{ applied: number
     }
     const p = snap.data() as any;
     await ref.set({ finalRank: m.rank, finalAwardConfirmed: true, grantedStarBadge: true, defaultRankApplied: true, updatedAt: now }, { merge: true });
-    if (p.authorId) {
-      try {
-        await adminDb.collection('users').doc(p.authorId).set({ competitionBadges: FieldValue.arrayUnion('創之星'), updatedAt: now }, { merge: true });
-      } catch {}
-    }
+    // 徽章於公布結果時才授予，避免提前洩漏
     if (p.sourcePainPointProposalId) {
       try {
         await adminDb.collection('competition_proposals').doc(p.sourcePainPointProposalId).set(
@@ -3297,4 +3282,54 @@ export async function redactSolutionMirrorsOnce(): Promise<{ redacted: number }>
   }
   mirrorsRedacted = true;
   return { redacted };
+}
+
+
+// =============================================================================
+// 公布前防洩漏：撤回提前寫入會員資料的「創之星」徽章；公布時再正式授予
+// =============================================================================
+async function rankedConfirmedSolutions(): Promise<any[]> {
+  const solutions = await getPublicProposals('solution' as StarSeasonStage, undefined);
+  return solutions.filter(
+    (p: any) => p.status === 'approved' && p.finalAwardConfirmed === true && Number(p.finalRank) >= 1 && Number(p.finalRank) <= 10
+  );
+}
+
+let lastBadgeRevokeAt = 0;
+/** 公布前：移除已確認名次者會員資料上的「創之星」徽章（每個伺服器實例 10 分鐘最多執行一次） */
+export async function revokePrePublishStarBadges(force = false): Promise<number> {
+  if (Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime()) {
+    const st = await getCertificateReleaseState();
+    if (st.released) return 0;
+  }
+  if (!force && Date.now() - lastBadgeRevokeAt < 10 * 60 * 1000) return 0;
+  lastBadgeRevokeAt = Date.now();
+  let n = 0;
+  for (const p of await rankedConfirmedSolutions()) {
+    if (!p.authorId) continue;
+    try {
+      const ref = adminDb.collection('users').doc(p.authorId);
+      const snap = await ref.get();
+      const badges: any[] = snap.exists ? ((snap.data() as any)?.competitionBadges || []) : [];
+      if (Array.isArray(badges) && badges.includes('創之星')) {
+        await ref.set({ competitionBadges: badges.filter((b) => b !== '創之星') }, { merge: true });
+        n++;
+      }
+    } catch {}
+  }
+  return n;
+}
+
+/** 公布時：授予前十名「創之星」徽章 */
+export async function grantStarBadgesOnPublish(): Promise<number> {
+  let n = 0;
+  const now = new Date().toISOString();
+  for (const p of await rankedConfirmedSolutions()) {
+    if (!p.authorId) continue;
+    try {
+      await adminDb.collection('users').doc(p.authorId).set({ competitionBadges: FieldValue.arrayUnion('創之星'), updatedAt: now }, { merge: true });
+      n++;
+    } catch {}
+  }
+  return n;
 }
