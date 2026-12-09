@@ -730,3 +730,12 @@ export async function saveDefaultRankingText(text: string): Promise<number> {
 export async function markNotificationSent(userId: string, sent: boolean): Promise<void> {
   await authedJson('/api/competition/admin/certificates/notify-mark', { method: 'POST', body: JSON.stringify({ userId, sent }) });
 }
+
+/** 管理員：設定提案企劃書（附件）是否僅限主辦單位與提案者本人查閱 */
+export async function setProposalAttachmentsPrivate(proposalId: string, isPrivate: boolean): Promise<boolean> {
+  const data = await authedJson(`/api/competition/admin/proposals/${encodeURIComponent(proposalId)}/attachments-private`, {
+    method: 'POST',
+    body: JSON.stringify({ private: isPrivate }),
+  });
+  return Boolean(data.attachmentsPrivate);
+}
