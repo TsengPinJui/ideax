@@ -297,3 +297,103 @@ export async function markNotificationManually(adminUid: string, userId: string,
     await ref.set({ userId, status: 'pending', manual: false, sentAt: null, unmarkedBy: adminUid, unmarkedAt: now }, { merge: true });
   }
 }
+
+/**
+ * 公布結果時：將完整競賽結果與名單寄送至 IdeaX 主辦單位信箱（只寄一次，可由管理員重寄）
+ * 收件信箱：環境變數 RESULTS_REPORT_EMAIL，未設定時寄至 ideax.office@gmail.com
+ */
+export async function sendResultsSummaryToOffice(opts: { grants?: RewardGrant[]; force?: boolean; trigger: string }): Promise<{ sent: boolean; reason?: string; to?: string }> {
+  const fs = await fsOrThrow();
+  const settingsRef = fs.collection('competition_settings').doc('certificates');
+  const st = await settingsRef.get();
+  if (!opts.force && st.exists && st.data()?.resultsSummarySentAt) return { sent: false, reason: 'already_sent' };
+  if (!isMailerConfigured()) return { sent: false, reason: 'mailer_not_configured' };
+  const to = process.env.RESULTS_REPORT_EMAIL || 'ideax.office@gmail.com';
+
+  const { byUser, pointsByUser, regs } = await collectRecipients(opts.grants);
+  const all: CompetitionCertificate[] = [];
+  byUser.forEach((list) => all.push(...list));
+  const emailOf = new Map<string, string | null>();
+  for (const uid of byUser.keys()) emailOf.set(uid, await lookupEmail(fs, uid, regs));
+
+  const top = all
+    .filter((c) => c.kind === 'award' && (c.awardKey === 'champion' || c.awardKey === 'runner_up' || c.awardKey === 'third'))
+    .sort((a, b) => (a.finalRank || 99) - (b.finalRank || 99));
+  const adoption = all.filter((c) => c.awardKey === 'pain_point_adoption_top3' || c.awardKey === 'pain_point_adoption_top10').sort((a, b) => (a.finalRank || 99) - (b.finalRank || 99));
+  const painSubmit = all.filter((c) => c.awardKey === 'pain_point_submit');
+  const participation = all.filter((c) => c.kind === 'participation');
+  const grants = opts.grants || [];
+
+  const esc = (v: any) => escapeHtml(String(v ?? ''));
+  const who = (c: CompetitionCertificate) => `${c.teamName ? `${c.teamName}（${c.recipientName}）` : c.recipientName}`;
+  const table = (head: string[], rows: any[][]) =>
+    `<table style="border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 16px 0;">
+      <tr>${head.map((h) => `<th style="text-align:left;border-bottom:2px solid #E5DCC8;padding:6px;background:#FFF8E6;">${esc(h)}</th>`).join('')}</tr>
+      ${rows.map((r) => `<tr>${r.map((x) => `<td style="border-bottom:1px solid #EEE;padding:6px;vertical-align:top;">${esc(x)}</td>`).join('')}</tr>`).join('')}
+    </table>`;
+
+  const html = renderLayout({
+    preheader: '創星季 2026 競賽結果與完整名單',
+    heading: '創星季 2026 競賽結果與名單（主辦單位存檔）',
+    bodyHtml: `
+      <p style="margin:0 0 12px 0;">以下為公布時之完整結果，另附 CSV 檔可用 Excel 開啟。</p>
+      <h3 style="margin:12px 0 4px 0;">一、決選前三名</h3>
+      ${table(['名次', '獎項', '受獎者', '作品', '信箱', '獎勵'], top.map((c) => [c.finalRank, c.title, who(c), c.proposalTitle, emailOf.get(c.userId) || '（無）', c.rewardText]))}
+      <h3 style="margin:12px 0 4px 0;">二、痛點採用好禮</h3>
+      ${table(['採用名次', '受獎者', '痛點', '採用解方', '信箱', '獎勵'], adoption.map((c) => [c.finalRank, who(c), c.proposalTitle, c.relatedProposalTitle, emailOf.get(c.userId) || '（無）', c.rewardText]))}
+      <h3 style="margin:12px 0 4px 0;">三、點數獎勵發放（共 ${grants.length} 筆）</h3>
+      ${table(['受獎者', '獎項', '點數', '效期', '狀態'], grants.map((g) => [g.recipientName, g.kindLabel + (g.detail ? `｜${g.detail}` : ''), g.points, `${g.expiresDays} 日`, g.status || 'pending']))}
+      <h3 style="margin:12px 0 4px 0;">四、痛點提出獎（${painSubmit.length} 則）</h3>
+      ${table(['提出者', '痛點', '信箱'], painSubmit.map((c) => [who(c), c.proposalTitle, emailOf.get(c.userId) || '（無）']))}
+      <h3 style="margin:12px 0 4px 0;">五、參賽名單（${participation.length} 位）</h3>
+      ${table(['參賽者', '參賽項目', '信箱', '點數合計'], participation.map((c) => [who(c), (c.entries || []).join('；'), emailOf.get(c.userId) || '（無）', pointsByUser.get(c.userId) || 0]))}`,
+    footerNote: '本信件含參賽者個人資料，僅供主辦單位內部存檔使用，請勿轉寄。',
+  });
+
+  const csvRows: any[][] = [['類別', '名次', '獎項', '受獎者', '團隊', '作品／痛點', '採用解方', '信箱', '獎勵內容', '證書編號']];
+  for (const c of [...top, ...adoption, ...painSubmit, ...participation]) {
+    csvRows.push([
+      c.kind === 'award' ? '獎狀' : '參賽證明',
+      c.finalRank || '',
+      c.title,
+      c.recipientName,
+      c.teamName || '',
+      c.proposalTitle || (c.entries || []).join('；'),
+      c.relatedProposalTitle || '',
+      emailOf.get(c.userId) || '',
+      c.rewardText || '',
+      c.certNo,
+    ]);
+  }
+  const csvGrants: any[][] = [['受獎者', '獎項', '點數', '效期（日）', '發放狀態', '說明']];
+  for (const g of grants) csvGrants.push([g.recipientName, g.kindLabel, g.points, g.expiresDays, g.status || 'pending', g.detail || '']);
+  const toCsv = (rows: any[][]) =>
+    '﻿' + rows.map((r) => r.map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+
+  const text = [
+    '創星季 2026 競賽結果與名單（主辦單位存檔）',
+    '',
+    '決選前三名：',
+    ...top.map((c) => `第 ${c.finalRank} 名 ${c.title}｜${who(c)}｜${c.proposalTitle}｜${emailOf.get(c.userId) || '無信箱'}`),
+    '',
+    '痛點採用好禮：',
+    ...adoption.map((c) => `${who(c)}｜${c.proposalTitle}｜採用：${c.relatedProposalTitle}`),
+    '',
+    `點數獎勵 ${grants.length} 筆、痛點提出獎 ${painSubmit.length} 則、參賽者 ${participation.length} 位。完整名單見附件 CSV。`,
+  ].join('\n');
+
+  const r = await sendMail({
+    to,
+    subject: '【IdeaX 創星季】競賽結果與完整名單（主辦單位存檔）',
+    html,
+    text,
+    tag: 'competition_results_report',
+    attachments: [
+      { filename: '創星季2026_得獎與參賽名單.csv', content: Buffer.from(toCsv(csvRows), 'utf8').toString('base64') },
+      { filename: '創星季2026_點數發放明細.csv', content: Buffer.from(toCsv(csvGrants), 'utf8').toString('base64') },
+    ],
+  });
+  if (!r.ok) return { sent: false, reason: r.error || 'send_failed', to };
+  await settingsRef.set({ resultsSummarySentAt: new Date().toISOString(), resultsSummaryTo: to, resultsSummaryTrigger: opts.trigger }, { merge: true });
+  return { sent: true, to };
+}

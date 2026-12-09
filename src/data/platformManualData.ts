@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#352',
+    version: 'v5.1.0',
+    releaseDate: '2026.12.09',
+    releaseTime: '19:37',
+    author: 'IdeaX 核心工程團隊',
+    summary: 'IdeaX 創點子 5.1：創星季公布前資料全面保密',
+    changes: [
+      '創星季公布結果前，名次、得獎標示、徽章、證明與獎狀一律不對外顯示',
+      '公布結果時同步授予得獎徽章，並將完整競賽結果與名單寄送至主辦單位信箱存檔',
+    ],
+  },
+  {
     seqNumber: '#351',
     version: 'v5.0.11',
     releaseDate: '2026.12.09',
@@ -4344,6 +4356,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#352** | **v5.1.0** | 2026.12.09 | 19:37 | IdeaX 創點子核心 | 5.1：創星季公布前資料全面保密 |
 | **#351** | **v5.0.11** | 2026.12.09 | 19:30 | IdeaX 創點子核心 | 創新提案內容轉為不公開顯示 |
 | **#350** | **v5.0.10** | 2026.12.09 | 19:22 | IdeaX 創點子核心 | 公布前隱藏名次；企劃書可設為僅主辦查閱 |
 | **#349** | **v5.0.9** | 2026.12.06 | 17:04 | IdeaX 創點子核心 | 前三名通知信加註帳戶回傳期限 |

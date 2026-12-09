@@ -57,6 +57,7 @@ import {
   applyDefaultRanking,
   saveDefaultRankingFromText,
   getDefaultPreviewRanks,
+  revokePrePublishStarBadges,
 } from './competitionService';
 import { StarSeasonStage, StarSeasonTrack, COMPETITION_POINTS_CONFIG, DEFAULT_COMPETITION_SCHEDULE } from '../src/types/competition';
 import { isKnownEmbeddableHost } from '../src/utils/embedPlatforms';
@@ -64,7 +65,7 @@ import { isProtectedAnswer, splitAnswerForStorage } from '../src/utils/answerSec
 import { safeFetch } from './safeFetch';
 import { uploadInlineProposalImages } from './proposalImages';
 import { computeRewardGrants, attachGrantStatus, distributeCompetitionRewards, maybeAutoDistributeRewards } from './competitionRewards';
-import { buildNotifyItems, sendCompetitionNotifications, saveCertificateFile, markNotificationManually } from './competitionNotify';
+import { buildNotifyItems, sendCompetitionNotifications, saveCertificateFile, markNotificationManually, sendResultsSummaryToOffice } from './competitionNotify';
 import { isMailerConfigured } from './mailer';
 
 const router = Router();
@@ -307,6 +308,7 @@ router.get('/proposals', async (req: Request, res: Response) => {
     // 登入者另外看得到自己待審核的提案（其他人仍只看得到審核通過的）
     let authUid: string | undefined;
     try { authUid = (await verifyAuthToken(req.headers.authorization))?.uid; } catch { authUid = undefined; }
+    revokePrePublishStarBadges().catch(() => {}); // 公布前撤回提前寫入的徽章（10 分鐘最多一次）
     const rawProposals = await getPublicProposals(stage, track, authUid ? { authorId: authUid } : undefined);
     const [viewer, published, contentPrivate] = await Promise.all([viewerOf(req), resultsPublishedNow(), isProposalContentPrivate()]);
     if (contentPrivate) redactSolutionMirrorsOnce().catch((e) => console.warn('[visibility] redact mirrors failed:', e?.message));
@@ -1499,7 +1501,11 @@ router.get('/db-mirror', async (req: Request, res: Response) => {
     );
     // 安全性：公開端點不回傳密碼與實名認證個資
     const users = Object.values(getMirrorCollectionMap('users')).map(stripUserSecretsForPublic);
-    const competitionProposals = Object.values(getMirrorCollectionMap('competition_proposals'));
+    // 競賽提案同樣經過公開過濾：公布前不含名次、不公開時不含詳細內容與企劃書
+    const [mirrorViewer, mirrorPublished, mirrorContentPrivate] = await Promise.all([viewerOf(req), resultsPublishedNow(), isProposalContentPrivate()]);
+    const competitionProposals = Object.values(getMirrorCollectionMap('competition_proposals')).map((p: any) =>
+      sanitizeProposalForViewer(p, mirrorViewer, mirrorPublished, mirrorContentPrivate)
+    );
     const deletedSettings = getMirrorCollectionMap('platform_settings')?.permanently_deleted_questions;
     const deletedQuestionIds = Array.isArray(deletedSettings?.deletedIds) ? deletedSettings.deletedIds : [];
     res.json({
@@ -1690,6 +1696,9 @@ router.get('/admin/certificates', async (req: Request, res: Response) => {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     await maybeAutoDistributeRewards('admin');
+    try {
+      await revokePrePublishStarBadges();
+    } catch {}
     const previewRanks = await getDefaultPreviewRanks();
     const [certificates, release] = await Promise.all([computeAllCertificates({ previewRanks }), getCertificateReleaseState()]);
     const confirmedCerts = await computeAllCertificates();
@@ -1779,6 +1788,20 @@ router.post('/admin/certificates/notify', async (req: Request, res: Response) =>
     const force = Boolean(req.body?.force);
     const grants = await attachGrantStatus(await computeRewardGrants());
     const result = await sendCompetitionNotifications({ grants, onlyUserId: userId, force, trigger: 'admin_manual' });
+    res.json({ success: true, result });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：重寄完整結果與名單至主辦單位信箱（公布後）
+router.post('/admin/certificates/results-report', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    if (!(await resultsPublishedNow())) return res.status(400).json({ success: false, error: '尚未公布結果' });
+    const grants = await attachGrantStatus(await computeRewardGrants());
+    const result = await sendResultsSummaryToOffice({ grants, force: true, trigger: 'admin_manual' });
     res.json({ success: true, result });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });

@@ -134527,6 +134527,7 @@ __export(competitionService_exports, {
   getRealSiteTrafficStats: () => getRealSiteTrafficStats,
   getServiceFirestore: () => getServiceFirestore,
   getUserLikedProposalIds: () => getUserLikedProposalIds,
+  grantStarBadgesOnPublish: () => grantStarBadgesOnPublish,
   hasAdminCredentials: () => hasAdminCredentials,
   incrementProposalView: () => incrementProposalView,
   isProposalContentPrivate: () => isProposalContentPrivate,
@@ -134540,6 +134541,7 @@ __export(competitionService_exports, {
   registerParticipant: () => registerParticipant,
   registerParticipantTeam: () => registerParticipantTeam,
   reviewProposalByAdmin: () => reviewProposalByAdmin,
+  revokePrePublishStarBadges: () => revokePrePublishStarBadges,
   saveDefaultRankingFromText: () => saveDefaultRankingFromText,
   setCertificateReleaseState: () => setCertificateReleaseState,
   supportProposalWithPoints: () => supportProposalWithPoints,
@@ -135508,17 +135510,6 @@ async function confirmFinalAwardByAdmin(params) {
     grantedStarBadge: params.finalRank <= 10,
     updatedAt: now
   });
-  if (params.finalRank <= 10) {
-    const authorUserRef = adminDb.collection("users").doc(proposal.authorId);
-    batch.set(
-      authorUserRef,
-      {
-        competitionBadges: FieldValue3.arrayUnion("\u5275\u4E4B\u661F"),
-        updatedAt: now
-      },
-      { merge: true }
-    );
-  }
   if (proposal.sourcePainPointProposalId && params.adoptedSourceApproved) {
     const sourcePainPointRef = adminDb.collection("competition_proposals").doc(proposal.sourcePainPointProposalId);
     batch.update(sourcePainPointRef, {
@@ -136703,12 +136694,6 @@ async function applyDefaultRanking(by2) {
     }
     const p = snap.data();
     await ref.set({ finalRank: m2.rank, finalAwardConfirmed: true, grantedStarBadge: true, defaultRankApplied: true, updatedAt: now }, { merge: true });
-    if (p.authorId) {
-      try {
-        await adminDb.collection("users").doc(p.authorId).set({ competitionBadges: FieldValue3.arrayUnion("\u5275\u4E4B\u661F"), updatedAt: now }, { merge: true });
-      } catch {
-      }
-    }
     if (p.sourcePainPointProposalId) {
       try {
         await adminDb.collection("competition_proposals").doc(p.sourcePainPointProposalId).set(
@@ -136793,7 +136778,49 @@ ${summary}` : ""}
   mirrorsRedacted = true;
   return { redacted };
 }
-var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META, DEFAULT_RANKING_DOC, PROPOSAL_CONTENT_PRIVATE_NOTE, mirrorsRedacted;
+async function rankedConfirmedSolutions() {
+  const solutions = await getPublicProposals("solution", void 0);
+  return solutions.filter(
+    (p) => p.status === "approved" && p.finalAwardConfirmed === true && Number(p.finalRank) >= 1 && Number(p.finalRank) <= 10
+  );
+}
+async function revokePrePublishStarBadges(force = false) {
+  if (Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime()) {
+    const st = await getCertificateReleaseState();
+    if (st.released) return 0;
+  }
+  if (!force && Date.now() - lastBadgeRevokeAt < 10 * 60 * 1e3) return 0;
+  lastBadgeRevokeAt = Date.now();
+  let n = 0;
+  for (const p of await rankedConfirmedSolutions()) {
+    if (!p.authorId) continue;
+    try {
+      const ref = adminDb.collection("users").doc(p.authorId);
+      const snap = await ref.get();
+      const badges = snap.exists ? snap.data()?.competitionBadges || [] : [];
+      if (Array.isArray(badges) && badges.includes("\u5275\u4E4B\u661F")) {
+        await ref.set({ competitionBadges: badges.filter((b) => b !== "\u5275\u4E4B\u661F") }, { merge: true });
+        n++;
+      }
+    } catch {
+    }
+  }
+  return n;
+}
+async function grantStarBadgesOnPublish() {
+  let n = 0;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  for (const p of await rankedConfirmedSolutions()) {
+    if (!p.authorId) continue;
+    try {
+      await adminDb.collection("users").doc(p.authorId).set({ competitionBadges: FieldValue3.arrayUnion("\u5275\u4E4B\u661F"), updatedAt: now }, { merge: true });
+      n++;
+    } catch {
+    }
+  }
+  return n;
+}
+var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META, DEFAULT_RANKING_DOC, PROPOSAL_CONTENT_PRIVATE_NOTE, mirrorsRedacted, lastBadgeRevokeAt;
 var init_competitionService = __esm({
   "server/competitionService.ts"() {
     init_app();
@@ -137090,6 +137117,7 @@ var init_competitionService = __esm({
     DEFAULT_RANKING_DOC = { col: "competition_settings", id: "default_ranking" };
     PROPOSAL_CONTENT_PRIVATE_NOTE = "\u6A21\u64EC\u52DF\u8CC7\u968E\u6BB5\u5DF2\u7D50\u675F\uFF0C\u63D0\u6848\u5167\u5BB9\u8F49\u70BA\u4E0D\u516C\u958B\u986F\u793A";
     mirrorsRedacted = false;
+    lastBadgeRevokeAt = 0;
   }
 });
 
@@ -171893,6 +171921,90 @@ async function markNotificationManually(adminUid, userId, sent) {
     await ref.set({ userId, status: "pending", manual: false, sentAt: null, unmarkedBy: adminUid, unmarkedAt: now }, { merge: true });
   }
 }
+async function sendResultsSummaryToOffice(opts) {
+  const fs5 = await fsOrThrow();
+  const settingsRef = fs5.collection("competition_settings").doc("certificates");
+  const st = await settingsRef.get();
+  if (!opts.force && st.exists && st.data()?.resultsSummarySentAt) return { sent: false, reason: "already_sent" };
+  if (!isMailerConfigured()) return { sent: false, reason: "mailer_not_configured" };
+  const to = process.env.RESULTS_REPORT_EMAIL || "ideax.office@gmail.com";
+  const { byUser, pointsByUser, regs } = await collectRecipients(opts.grants);
+  const all = [];
+  byUser.forEach((list) => all.push(...list));
+  const emailOf = /* @__PURE__ */ new Map();
+  for (const uid of byUser.keys()) emailOf.set(uid, await lookupEmail(fs5, uid, regs));
+  const top = all.filter((c) => c.kind === "award" && (c.awardKey === "champion" || c.awardKey === "runner_up" || c.awardKey === "third")).sort((a, b) => (a.finalRank || 99) - (b.finalRank || 99));
+  const adoption = all.filter((c) => c.awardKey === "pain_point_adoption_top3" || c.awardKey === "pain_point_adoption_top10").sort((a, b) => (a.finalRank || 99) - (b.finalRank || 99));
+  const painSubmit = all.filter((c) => c.awardKey === "pain_point_submit");
+  const participation = all.filter((c) => c.kind === "participation");
+  const grants = opts.grants || [];
+  const esc = (v) => escapeHtml(String(v ?? ""));
+  const who = (c) => `${c.teamName ? `${c.teamName}\uFF08${c.recipientName}\uFF09` : c.recipientName}`;
+  const table2 = (head, rows) => `<table style="border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 16px 0;">
+      <tr>${head.map((h2) => `<th style="text-align:left;border-bottom:2px solid #E5DCC8;padding:6px;background:#FFF8E6;">${esc(h2)}</th>`).join("")}</tr>
+      ${rows.map((r3) => `<tr>${r3.map((x2) => `<td style="border-bottom:1px solid #EEE;padding:6px;vertical-align:top;">${esc(x2)}</td>`).join("")}</tr>`).join("")}
+    </table>`;
+  const html = renderLayout({
+    preheader: "\u5275\u661F\u5B63 2026 \u7AF6\u8CFD\u7D50\u679C\u8207\u5B8C\u6574\u540D\u55AE",
+    heading: "\u5275\u661F\u5B63 2026 \u7AF6\u8CFD\u7D50\u679C\u8207\u540D\u55AE\uFF08\u4E3B\u8FA6\u55AE\u4F4D\u5B58\u6A94\uFF09",
+    bodyHtml: `
+      <p style="margin:0 0 12px 0;">\u4EE5\u4E0B\u70BA\u516C\u5E03\u6642\u4E4B\u5B8C\u6574\u7D50\u679C\uFF0C\u53E6\u9644 CSV \u6A94\u53EF\u7528 Excel \u958B\u555F\u3002</p>
+      <h3 style="margin:12px 0 4px 0;">\u4E00\u3001\u6C7A\u9078\u524D\u4E09\u540D</h3>
+      ${table2(["\u540D\u6B21", "\u734E\u9805", "\u53D7\u734E\u8005", "\u4F5C\u54C1", "\u4FE1\u7BB1", "\u734E\u52F5"], top.map((c) => [c.finalRank, c.title, who(c), c.proposalTitle, emailOf.get(c.userId) || "\uFF08\u7121\uFF09", c.rewardText]))}
+      <h3 style="margin:12px 0 4px 0;">\u4E8C\u3001\u75DB\u9EDE\u63A1\u7528\u597D\u79AE</h3>
+      ${table2(["\u63A1\u7528\u540D\u6B21", "\u53D7\u734E\u8005", "\u75DB\u9EDE", "\u63A1\u7528\u89E3\u65B9", "\u4FE1\u7BB1", "\u734E\u52F5"], adoption.map((c) => [c.finalRank, who(c), c.proposalTitle, c.relatedProposalTitle, emailOf.get(c.userId) || "\uFF08\u7121\uFF09", c.rewardText]))}
+      <h3 style="margin:12px 0 4px 0;">\u4E09\u3001\u9EDE\u6578\u734E\u52F5\u767C\u653E\uFF08\u5171 ${grants.length} \u7B46\uFF09</h3>
+      ${table2(["\u53D7\u734E\u8005", "\u734E\u9805", "\u9EDE\u6578", "\u6548\u671F", "\u72C0\u614B"], grants.map((g) => [g.recipientName, g.kindLabel + (g.detail ? `\uFF5C${g.detail}` : ""), g.points, `${g.expiresDays} \u65E5`, g.status || "pending"]))}
+      <h3 style="margin:12px 0 4px 0;">\u56DB\u3001\u75DB\u9EDE\u63D0\u51FA\u734E\uFF08${painSubmit.length} \u5247\uFF09</h3>
+      ${table2(["\u63D0\u51FA\u8005", "\u75DB\u9EDE", "\u4FE1\u7BB1"], painSubmit.map((c) => [who(c), c.proposalTitle, emailOf.get(c.userId) || "\uFF08\u7121\uFF09"]))}
+      <h3 style="margin:12px 0 4px 0;">\u4E94\u3001\u53C3\u8CFD\u540D\u55AE\uFF08${participation.length} \u4F4D\uFF09</h3>
+      ${table2(["\u53C3\u8CFD\u8005", "\u53C3\u8CFD\u9805\u76EE", "\u4FE1\u7BB1", "\u9EDE\u6578\u5408\u8A08"], participation.map((c) => [who(c), (c.entries || []).join("\uFF1B"), emailOf.get(c.userId) || "\uFF08\u7121\uFF09", pointsByUser.get(c.userId) || 0]))}`,
+    footerNote: "\u672C\u4FE1\u4EF6\u542B\u53C3\u8CFD\u8005\u500B\u4EBA\u8CC7\u6599\uFF0C\u50C5\u4F9B\u4E3B\u8FA6\u55AE\u4F4D\u5167\u90E8\u5B58\u6A94\u4F7F\u7528\uFF0C\u8ACB\u52FF\u8F49\u5BC4\u3002"
+  });
+  const csvRows = [["\u985E\u5225", "\u540D\u6B21", "\u734E\u9805", "\u53D7\u734E\u8005", "\u5718\u968A", "\u4F5C\u54C1\uFF0F\u75DB\u9EDE", "\u63A1\u7528\u89E3\u65B9", "\u4FE1\u7BB1", "\u734E\u52F5\u5167\u5BB9", "\u8B49\u66F8\u7DE8\u865F"]];
+  for (const c of [...top, ...adoption, ...painSubmit, ...participation]) {
+    csvRows.push([
+      c.kind === "award" ? "\u734E\u72C0" : "\u53C3\u8CFD\u8B49\u660E",
+      c.finalRank || "",
+      c.title,
+      c.recipientName,
+      c.teamName || "",
+      c.proposalTitle || (c.entries || []).join("\uFF1B"),
+      c.relatedProposalTitle || "",
+      emailOf.get(c.userId) || "",
+      c.rewardText || "",
+      c.certNo
+    ]);
+  }
+  const csvGrants = [["\u53D7\u734E\u8005", "\u734E\u9805", "\u9EDE\u6578", "\u6548\u671F\uFF08\u65E5\uFF09", "\u767C\u653E\u72C0\u614B", "\u8AAA\u660E"]];
+  for (const g of grants) csvGrants.push([g.recipientName, g.kindLabel, g.points, g.expiresDays, g.status || "pending", g.detail || ""]);
+  const toCsv = (rows) => "\uFEFF" + rows.map((r3) => r3.map((x2) => `"${String(x2 ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const text = [
+    "\u5275\u661F\u5B63 2026 \u7AF6\u8CFD\u7D50\u679C\u8207\u540D\u55AE\uFF08\u4E3B\u8FA6\u55AE\u4F4D\u5B58\u6A94\uFF09",
+    "",
+    "\u6C7A\u9078\u524D\u4E09\u540D\uFF1A",
+    ...top.map((c) => `\u7B2C ${c.finalRank} \u540D ${c.title}\uFF5C${who(c)}\uFF5C${c.proposalTitle}\uFF5C${emailOf.get(c.userId) || "\u7121\u4FE1\u7BB1"}`),
+    "",
+    "\u75DB\u9EDE\u63A1\u7528\u597D\u79AE\uFF1A",
+    ...adoption.map((c) => `${who(c)}\uFF5C${c.proposalTitle}\uFF5C\u63A1\u7528\uFF1A${c.relatedProposalTitle}`),
+    "",
+    `\u9EDE\u6578\u734E\u52F5 ${grants.length} \u7B46\u3001\u75DB\u9EDE\u63D0\u51FA\u734E ${painSubmit.length} \u5247\u3001\u53C3\u8CFD\u8005 ${participation.length} \u4F4D\u3002\u5B8C\u6574\u540D\u55AE\u898B\u9644\u4EF6 CSV\u3002`
+  ].join("\n");
+  const r2 = await sendMail({
+    to,
+    subject: "\u3010IdeaX \u5275\u661F\u5B63\u3011\u7AF6\u8CFD\u7D50\u679C\u8207\u5B8C\u6574\u540D\u55AE\uFF08\u4E3B\u8FA6\u55AE\u4F4D\u5B58\u6A94\uFF09",
+    html,
+    text,
+    tag: "competition_results_report",
+    attachments: [
+      { filename: "\u5275\u661F\u5B632026_\u5F97\u734E\u8207\u53C3\u8CFD\u540D\u55AE.csv", content: Buffer.from(toCsv(csvRows), "utf8").toString("base64") },
+      { filename: "\u5275\u661F\u5B632026_\u9EDE\u6578\u767C\u653E\u660E\u7D30.csv", content: Buffer.from(toCsv(csvGrants), "utf8").toString("base64") }
+    ]
+  });
+  if (!r2.ok) return { sent: false, reason: r2.error || "send_failed", to };
+  await settingsRef.set({ resultsSummarySentAt: (/* @__PURE__ */ new Date()).toISOString(), resultsSummaryTo: to, resultsSummaryTrigger: opts.trigger }, { merge: true });
+  return { sent: true, to };
+}
 
 // server/competitionRewards.ts
 var POINTS = {
@@ -172032,6 +172144,17 @@ async function distributeCompetitionRewards(trigger) {
         }
       }
     }
+    try {
+      await grantStarBadgesOnPublish();
+    } catch (e2) {
+      console.warn("[competitionRewards] grant badges failed:", e2?.message);
+    }
+    let report = null;
+    try {
+      report = await sendResultsSummaryToOffice({ grants: await attachGrantStatus(grants), trigger });
+    } catch (e2) {
+      report = { sent: false, reason: String(e2?.message || e2) };
+    }
     let notify = null;
     try {
       notify = await sendCompetitionNotifications({ grants: await attachGrantStatus(grants), trigger, deadlineMs: 25e3 });
@@ -172040,12 +172163,12 @@ async function distributeCompetitionRewards(trigger) {
     }
     try {
       await fs5.collection("competition_settings").doc("certificates").set(
-        { rewardsLastRunAt: (/* @__PURE__ */ new Date()).toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger }, notifyLastResult: notify },
+        { rewardsLastRunAt: (/* @__PURE__ */ new Date()).toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger }, notifyLastResult: notify, resultsReportLast: report },
         { merge: true }
       );
     } catch {
     }
-    return { granted, already, noUser, failed, notify };
+    return { granted, already, noUser, failed, notify, report };
   })();
   try {
     return await running;
@@ -172332,6 +172455,8 @@ router.get("/proposals", async (req, res) => {
     } catch {
       authUid = void 0;
     }
+    revokePrePublishStarBadges().catch(() => {
+    });
     const rawProposals = await getPublicProposals(stage, track, authUid ? { authorId: authUid } : void 0);
     const [viewer, published, contentPrivate] = await Promise.all([viewerOf(req), resultsPublishedNow(), isProposalContentPrivate()]);
     if (contentPrivate) redactSolutionMirrorsOnce().catch((e2) => console.warn("[visibility] redact mirrors failed:", e2?.message));
@@ -173251,7 +173376,10 @@ router.get("/db-mirror", async (req, res) => {
       (a) => a && typeof a === "object" && isProtectedAnswer(a) ? { ...splitAnswerForStorage(a).publicAnswer, hasProtectedContent: Boolean(a.hasProtectedContent || a.fullContent || a.meetingDetails || a.attachments?.length) } : a
     );
     const users = Object.values(getMirrorCollectionMap("users")).map(stripUserSecretsForPublic);
-    const competitionProposals = Object.values(getMirrorCollectionMap("competition_proposals"));
+    const [mirrorViewer, mirrorPublished, mirrorContentPrivate] = await Promise.all([viewerOf(req), resultsPublishedNow(), isProposalContentPrivate()]);
+    const competitionProposals = Object.values(getMirrorCollectionMap("competition_proposals")).map(
+      (p) => sanitizeProposalForViewer(p, mirrorViewer, mirrorPublished, mirrorContentPrivate)
+    );
     const deletedSettings = getMirrorCollectionMap("platform_settings")?.permanently_deleted_questions;
     const deletedQuestionIds = Array.isArray(deletedSettings?.deletedIds) ? deletedSettings.deletedIds : [];
     res.json({
@@ -173414,6 +173542,10 @@ router.get("/admin/certificates", async (req, res) => {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     await maybeAutoDistributeRewards("admin");
+    try {
+      await revokePrePublishStarBadges();
+    } catch {
+    }
     const previewRanks = await getDefaultPreviewRanks();
     const [certificates, release] = await Promise.all([computeAllCertificates({ previewRanks }), getCertificateReleaseState()]);
     const confirmedCerts = await computeAllCertificates();
@@ -173493,6 +173625,18 @@ router.post("/admin/certificates/notify", async (req, res) => {
     const force = Boolean(req.body?.force);
     const grants = await attachGrantStatus(await computeRewardGrants());
     const result = await sendCompetitionNotifications({ grants, onlyUserId: userId, force, trigger: "admin_manual" });
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/results-report", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    if (!await resultsPublishedNow()) return res.status(400).json({ success: false, error: "\u5C1A\u672A\u516C\u5E03\u7D50\u679C" });
+    const grants = await attachGrantStatus(await computeRewardGrants());
+    const result = await sendResultsSummaryToOffice({ grants, force: true, trigger: "admin_manual" });
     res.json({ success: true, result });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -177020,7 +177164,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.0.11";
+var APP_VERSION = "5.1.0";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

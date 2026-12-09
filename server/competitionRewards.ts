@@ -10,10 +10,11 @@ import {
   CERTIFICATE_OPEN_AT,
   getServiceFirestore,
   autoPublishWithDefaultIfNeeded,
+  grantStarBadgesOnPublish,
   type CompetitionCertificate,
 } from './competitionService';
 import { grantCompetitionRewardPoints } from './pointsLedger';
-import { sendCompetitionNotifications } from './competitionNotify';
+import { sendCompetitionNotifications, sendResultsSummaryToOffice } from './competitionNotify';
 
 export interface RewardGrant {
   grantId: string;
@@ -137,7 +138,7 @@ let running: Promise<any> | null = null;
 let lastAutoRun = 0;
 
 /** 發放全部尚未入帳的獎勵點數（冪等，可重複執行） */
-export async function distributeCompetitionRewards(trigger: string): Promise<{ granted: number; already: number; noUser: number; failed: number; skipped?: string; notify?: any }> {
+export async function distributeCompetitionRewards(trigger: string): Promise<{ granted: number; already: number; noUser: number; failed: number; skipped?: string; notify?: any; report?: any }> {
   const state = await getCertificateReleaseState();
   if (!rewardsOpenNow(state)) return { granted: 0, already: 0, noUser: 0, failed: 0, skipped: '尚未確認名次或未到公布時間' };
   if (running) return running;
@@ -176,6 +177,19 @@ export async function distributeCompetitionRewards(trigger: string): Promise<{ g
         } catch {}
       }
     }
+    // 公布時才授予前十名「創之星」徽章
+    try {
+      await grantStarBadgesOnPublish();
+    } catch (e: any) {
+      console.warn('[competitionRewards] grant badges failed:', e?.message);
+    }
+    // 完整結果與名單寄送至主辦單位信箱（只寄一次）
+    let report: any = null;
+    try {
+      report = await sendResultsSummaryToOffice({ grants: await attachGrantStatus(grants), trigger });
+    } catch (e: any) {
+      report = { sent: false, reason: String(e?.message || e) };
+    }
     // 點數入帳後同步寄送結果通知信（已寄過者不重寄）
     let notify: any = null;
     try {
@@ -185,11 +199,11 @@ export async function distributeCompetitionRewards(trigger: string): Promise<{ g
     }
     try {
       await fs.collection('competition_settings').doc('certificates').set(
-        { rewardsLastRunAt: new Date().toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger }, notifyLastResult: notify },
+        { rewardsLastRunAt: new Date().toISOString(), rewardsLastResult: { granted, already, noUser, failed, trigger }, notifyLastResult: notify, resultsReportLast: report },
         { merge: true }
       );
     } catch {}
-    return { granted, already, noUser, failed, notify };
+    return { granted, already, noUser, failed, notify, report };
   })();
   try {
     return await running;
