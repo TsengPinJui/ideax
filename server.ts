@@ -5186,7 +5186,7 @@ app.post('/api/me/active', async (req: Request, res: Response) => {
 app.post('/api/admin/data-repair', async (req: Request, res: Response) => {
   try {
     const au = await verifyAuthToken(req.headers.authorization as string | undefined);
-    if (!au || !(await isVerifiedAdmin(au.uid, au.email))) return res.status(403).json({ ok: false, error: '只有管理員可以使用' });
+    if (!au || !(await isVerifiedAdmin(au.uid, au.emailVerified ? au.email : undefined))) return res.status(403).json({ ok: false, error: '只有管理員可以使用' });
     const wanted = Array.isArray(req.body?.categories) ? req.body.categories.map(String) : ALL_REPAIR_CATEGORIES;
     const categories = ALL_REPAIR_CATEGORIES.filter((c) => wanted.includes(c));
     if (!categories.length) return res.status(400).json({ ok: false, error: '請至少選一個類別' });
@@ -5202,7 +5202,7 @@ app.post('/api/admin/data-repair', async (req: Request, res: Response) => {
 app.get('/api/admin/user-activity', async (req: Request, res: Response) => {
   try {
     const au = await verifyAuthToken(req.headers.authorization as string | undefined);
-    if (!au || !(await isVerifiedAdmin(au.uid, au.email))) return res.status(403).json({ ok: false });
+    if (!au || !(await isVerifiedAdmin(au.uid, au.emailVerified ? au.email : undefined))) return res.status(403).json({ ok: false });
     const snap = await adminDb.collection('user_activity').get();
     const map: Record<string, string> = {};
     snap.docs.forEach((d) => { const t = d.data()?.lastActiveAt; if (t) map[d.id] = String(t); });

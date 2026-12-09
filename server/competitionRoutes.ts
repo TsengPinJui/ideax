@@ -119,7 +119,7 @@ async function isContentOwner(docData: any, uid: string): Promise<boolean> {
 function stripUserSecretsForPublic(u: any) {
   if (!u || typeof u !== 'object') return u;
   // 公開端點不回傳密碼、實名、聯絡方式與銀行資料
-  const { password, realNameAuthData, realNameData, phone, email, bankAccount, idNumber, address, ...rest } = u;
+  const { password, realNameAuthData, realNameData, phone, email, bankAccount, idNumber, address, annualSalary, surveyData, ...rest } = u;
   return rest;
 }
 
@@ -254,6 +254,14 @@ function sanitizeProposalForViewer(p: any, viewer: { uid?: string; admin: boolea
     o.attachmentsPrivate = true;
   }
   if (!viewer.admin && !published) RANK_FIELDS.forEach((k) => delete o[k]);
+  // 管理員專屬欄位：支持人數、按讚名單、審核者、大使代碼、作者 Email；審核備註僅提案者本人與管理員
+  if (!viewer.admin) {
+    ['supporterCount', 'likedUserIds', 'reviewedBy', 'ambassadorCode', 'referredByAmbassadorCode'].forEach((k) => delete o[k]);
+    if (!viewer.uid || viewer.uid !== o.authorId) {
+      delete o.authorEmail;
+      delete o.reviewNote;
+    }
+  }
   if (o.attachmentsPrivate && !viewer.admin && (!viewer.uid || viewer.uid !== o.authorId)) {
     delete o.attachmentUrl;
     delete o.attachmentName;

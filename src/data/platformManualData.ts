@@ -41,6 +41,19 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#353',
+    version: 'v5.1.1',
+    releaseDate: '2026.12.09',
+    releaseTime: '19:50',
+    author: 'IdeaX 核心工程團隊',
+    summary: '管理員權限與管理員專屬資料保護強化',
+    changes: [
+      '管理員身分判定只採用已驗證的 Email 與管理員才能設定的身分欄位',
+      '提案公開資料不再包含支持人數、按讚名單、審核者與大使代碼等管理員專屬欄位',
+      '一般會員無法經由連結進入會員中心的管理員分頁',
+    ],
+  },
+  {
     seqNumber: '#352',
     version: 'v5.1.0',
     releaseDate: '2026.12.09',
@@ -4356,6 +4369,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#353** | **v5.1.1** | 2026.12.09 | 19:50 | IdeaX 創點子核心 | 管理員權限與專屬資料保護強化 |
 | **#352** | **v5.1.0** | 2026.12.09 | 19:37 | IdeaX 創點子核心 | 5.1：創星季公布前資料全面保密 |
 | **#351** | **v5.0.11** | 2026.12.09 | 19:30 | IdeaX 創點子核心 | 創新提案內容轉為不公開顯示 |
 | **#350** | **v5.0.10** | 2026.12.09 | 19:22 | IdeaX 創點子核心 | 公布前隱藏名次；企劃書可設為僅主辦查閱 |

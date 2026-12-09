@@ -893,17 +893,15 @@ export async function isVerifiedAdmin(uid: string, tokenEmail?: string): Promise
   try {
     const userRecord = await adminAuth.getUser(uid);
     if (userRecord.customClaims?.admin === true) return remember(true);
+    // Email 白名單只認「已驗證」的 Email，避免有人用管理員 Email 註冊未驗證帳號冒充
     const email = (userRecord.email || '').toLowerCase();
-    if (email && getAdminEmailAllowlist().includes(email)) return remember(true);
+    if (email && userRecord.emailVerified === true && getAdminEmailAllowlist().includes(email)) return remember(true);
   } catch {}
 
   // 3. 檢查 users 集合：若明確具有 role: 'admin' / isInitialAdmin 或 Email 在白名單
   //    有服務帳戶時用管理端讀取（前端用的連線會被資料庫規則擋下，讀取失敗就會誤判為非管理員）
-  const isAdminProfile = (uData: any) => {
-    const uEmail = String(uData?.email || '').toLowerCase();
-    if (uEmail && getAdminEmailAllowlist().includes(uEmail)) return true;
-    return uData?.role === 'admin' || uData?.accountType === 'admin' || uData?.isInitialAdmin === true;
-  };
+  // 只認管理員才能寫入的 role／accountType；isInitialAdmin 與會員資料中的 Email 可能被使用者自行帶入，不作為依據
+  const isAdminProfile = (uData: any) => uData?.role === 'admin' || uData?.accountType === 'admin';
   if (hasAdminCredentials) {
     try {
       const { getFirestore } = await import('firebase-admin/firestore');
@@ -922,16 +920,12 @@ export async function isVerifiedAdmin(uid: string, tokenEmail?: string): Promise
     const userDoc = await adminDb.collection('users').doc(uid).get();
     if (userDoc.exists) {
       const uData = userDoc.data();
-      const uEmail = (uData?.email || '').toLowerCase();
-      if (uEmail && getAdminEmailAllowlist().includes(uEmail)) return remember(true);
-      if (uData?.role === 'admin' || uData?.accountType === 'admin' || uData?.isInitialAdmin === true) return remember(true);
+      if (uData?.role === 'admin' || uData?.accountType === 'admin') return remember(true);
     }
     const byAuthSnap = await adminDb.collection('users').where('authUid', '==', uid).limit(1).get();
     if (!byAuthSnap.empty) {
       const uData = byAuthSnap.docs[0].data();
-      const uEmail = (uData?.email || '').toLowerCase();
-      if (uEmail && getAdminEmailAllowlist().includes(uEmail)) return remember(true);
-      if (uData?.role === 'admin' || uData?.accountType === 'admin' || uData?.isInitialAdmin === true) return remember(true);
+      if (uData?.role === 'admin' || uData?.accountType === 'admin') return remember(true);
     }
   } catch {}
 
