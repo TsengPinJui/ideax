@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../config/jobExplorer';
 import React, { useEffect, useMemo, useState } from 'react';
 import { isRealRegisteredUser } from '../data/mockData';
 import { getCachedRealTrafficStats } from './AdminSiteTrafficChart';
@@ -275,7 +276,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     if (publicMetricsConfig.showUniqueVisitors && (uniqueVisitorsCount || 0) > 0) list.push({ key: 'visitors', label: '不重複訪客', value: (uniqueVisitorsCount || 0).toLocaleString(), unit: '位' });
     if (publicMetricsConfig.showTodayVisitors) list.push({ key: 'today_visitors', label: '今日訪客', value: todayVisitors.toLocaleString(), unit: '位' });
     if (publicMetricsConfig.showNewMembers7d) list.push({ key: 'new_members', label: '本週新會員', value: newMembers7d.toLocaleString(), unit: '位', accent: 'text-purple-600' });
-    if (publicMetricsConfig.showJobsUsers) list.push({ key: 'jobs_users', label: '匯職缺使用', value: jobsUsers.toLocaleString(), unit: '人次' });
+    if (JOB_EXPLORER_OPEN && publicMetricsConfig.showJobsUsers) list.push({ key: 'jobs_users', label: '匯職缺使用', value: jobsUsers.toLocaleString(), unit: '人次' });
     if (publicMetricsConfig.showOnlineUsers) list.push({ key: 'online', label: '線上人數', value: onlineUsersFormatted, unit: '位', accent: 'text-emerald-600' });
     if (publicMetricsConfig.showTotalMembers) list.push({ key: 'members', label: '註冊會員', value: totalMembersFormatted, unit: '位' });
     if (publicMetricsConfig.showTotalDeals) list.push({ key: 'deals', label: '已成交', value: totalDealsFormatted, unit: '筆' });

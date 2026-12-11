@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../config/jobExplorer';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Sparkles, CheckCircle2, Lightbulb, Compass, ArrowRight } from 'lucide-react';
 import { IdeaXLogo } from './IdeaXLogo';
@@ -99,6 +100,7 @@ const PLATFORM_TIPS: PlatformTip[] = [
     desc: 'AI 即時為問題拆解痛點維度、產出初步分析報告，並根據專長與履約評價精準媒合適合的專家與資源！',
     highlight: '智慧自動貼標與雙向精準媒合',
   },
+  ...(JOB_EXPLORER_OPEN ? [
   {
     tag: '職缺探索',
     tagColor: 'bg-teal-100 text-teal-800 border-teal-200',
@@ -106,7 +108,8 @@ const PLATFORM_TIPS: PlatformTip[] = [
     title: '匯職缺跨國智能檢索：一鍵整理履歷亮點與全球機會',
     desc: '結合 AI 條件分析與多平台職缺搜尋，無論找海內外正職、遠端工作或專案合作，都能快速鎖定理想目標。',
     highlight: '支援履歷文件解析與海內外職缺智慧比對',
-  },
+  }
+  ] : []),
   {
     tag: '知識變現',
     tagColor: 'bg-blue-100 text-blue-800 border-blue-200',

@@ -41,6 +41,17 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#354',
+    version: 'v5.1.2',
+    releaseDate: '2026.12.11',
+    releaseTime: '10:26',
+    author: 'IdeaX 核心工程團隊',
+    summary: '匯職缺暫停開放',
+    changes: [
+      '匯職缺入口暫時隱藏（側邊選單、頁尾、開場介紹、Agent 介紹、創點島與首頁數據），由網址進入會導回首頁',
+    ],
+  },
+  {
     seqNumber: '#353',
     version: 'v5.1.1',
     releaseDate: '2026.12.09',
@@ -4369,6 +4380,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#354** | **v5.1.2** | 2026.12.11 | 10:26 | IdeaX 創點子核心 | 匯職缺暫停開放 |
 | **#353** | **v5.1.1** | 2026.12.09 | 19:50 | IdeaX 創點子核心 | 管理員權限與專屬資料保護強化 |
 | **#352** | **v5.1.0** | 2026.12.09 | 19:37 | IdeaX 創點子核心 | 5.1：創星季公布前資料全面保密 |
 | **#351** | **v5.0.11** | 2026.12.09 | 19:30 | IdeaX 創點子核心 | 創新提案內容轉為不公開顯示 |

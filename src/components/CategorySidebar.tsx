@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../config/jobExplorer';
 import React, { useEffect, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Category, CATEGORY_HIERARCHY, Question, QuestionSortOption, SpecialZone, AppTab } from '../types';
@@ -290,11 +291,12 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
           {/* 🌟 核心功能入口：匯職缺、認證專家智庫 & 交易榮譽榜 */}
           <div className="space-y-2 pb-1">
             <div className="text-[11px] font-bold text-stone-500 px-1 flex items-center justify-between">
-              <span>匯職缺、專家智庫與榮譽榜</span>
+              <span>{JOB_EXPLORER_OPEN ? '匯職缺、專家智庫與榮譽榜' : '專家智庫與榮譽榜'}</span>
             </div>
 
             {/* ⓪ 匯職缺 (專家智庫上方) */}
-            <button
+            {JOB_EXPLORER_OPEN && (
+<button
               onClick={() => {
                 if (onNavigateToJobExplorer) onNavigateToJobExplorer();
                 onClose();
@@ -318,6 +320,7 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
               </div>
               <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-blue-600 transition-colors shrink-0" />
             </button>
+)}
 
             {/* ① 認證專家智庫 */}
             <button

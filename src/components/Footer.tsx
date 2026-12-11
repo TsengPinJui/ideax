@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../config/jobExplorer';
 import React, { useState } from 'react';
 import {
   Headphones,
@@ -136,11 +137,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavClick, onPostClick, onSearc
                   認證專家智庫
                 </a>
               </li>
-              <li>
+              {JOB_EXPLORER_OPEN && (
+<li>
                 <a href="/jobs" onClick={spaClick(() => onNavClick('job_explorer'))} className="hover:text-white transition-colors cursor-pointer text-left">
                   匯職缺・AI 找工作
                 </a>
               </li>
+)}
             </ul>
           </div>
 

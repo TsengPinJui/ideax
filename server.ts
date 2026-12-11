@@ -75,6 +75,15 @@ app.use(['/api/auth/verify-email-code', '/api/auth/verify-sms-code', '/api/auth/
 
 // 安全性：所有 /api/admin/* 端點僅限認證管理員
 app.use('/api/admin', requireAdminMiddleware);
+// 匯職缺暫停開放：搜尋等功能只開放管理員（設定 JOB_EXPLORER_OPEN=true 可重新開放）
+app.use('/api/job-explorer', async (req: Request, res: Response, next: () => void) => {
+  if (process.env.JOB_EXPLORER_OPEN === 'true') return next();
+  try {
+    const au = await verifyAuthToken(req.headers.authorization);
+    if (au && (await isVerifiedAdmin(au.uid, au.emailVerified ? au.email : undefined))) return next();
+  } catch {}
+  return res.status(403).json({ success: false, error: '匯職缺目前暫停開放' });
+});
 
 app.use('/api/competition', competitionRouter);
 app.use('/api/auth', authVerificationRouter);

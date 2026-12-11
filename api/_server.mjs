@@ -177163,7 +177163,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.1.1";
+var APP_VERSION = "5.1.2";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([
@@ -177259,6 +177259,15 @@ app.use("/api/job-explorer/parse-document", rateLimit({ windowMs: 10 * 60 * 1e3,
 app.use(["/api/job-explorer/intake", "/api/job-explorer/search-stream", "/api/job-explorer/search"], rateLimit({ windowMs: 10 * 60 * 1e3, max: 60, name: "job-ai" }));
 app.use(["/api/auth/verify-email-code", "/api/auth/verify-sms-code", "/api/auth/reset-password-with-code"], rateLimit({ windowMs: 10 * 60 * 1e3, max: 20, name: "verify-code" }));
 app.use("/api/admin", requireAdminMiddleware);
+app.use("/api/job-explorer", async (req, res, next) => {
+  if (process.env.JOB_EXPLORER_OPEN === "true") return next();
+  try {
+    const au = await verifyAuthToken(req.headers.authorization);
+    if (au && await isVerifiedAdmin(au.uid, au.emailVerified ? au.email : void 0)) return next();
+  } catch {
+  }
+  return res.status(403).json({ success: false, error: "\u532F\u8077\u7F3A\u76EE\u524D\u66AB\u505C\u958B\u653E" });
+});
 app.use("/api/competition", competitionRoutes_default);
 app.use("/api/auth", authVerificationRoutes_default);
 app.get("/api/pwa/status", (req, res) => {
