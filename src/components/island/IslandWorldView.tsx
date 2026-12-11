@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../../config/jobExplorer';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -2219,7 +2220,8 @@ export const IslandWorldView: React.FC<IslandWorldViewProps> = ({
                           <span>🧧 求籤（填需求）</span>
                           <ArrowRight size={14} />
                         </button>
-                        <button
+                        {JOB_EXPLORER_OPEN && (
+<button
                           type="button"
                           onClick={() => onAction('jobs')}
                           className="w-full py-2 px-3 rounded-xl bg-white hover:bg-stone-50 border border-amber-900/20 text-amber-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all"
@@ -2228,6 +2230,7 @@ export const IslandWorldView: React.FC<IslandWorldViewProps> = ({
                           <span>匯職缺</span>
                           <ChevronRight size={14} />
                         </button>
+)}
                       </div>
                     </div>
                   </div>

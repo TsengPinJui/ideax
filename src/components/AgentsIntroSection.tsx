@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../config/jobExplorer';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, MapPin, Briefcase, Clock, X, IdCard, Download, Loader2 } from 'lucide-react';
@@ -31,6 +32,7 @@ const AGENTS: Agent[] = [
     spots: ['全站右下角'],
     accent: 'from-amber-100 to-yellow-50 border-amber-200',
   },
+  ...(JOB_EXPLORER_OPEN ? [
   {
     name: '搜搜',
     title: '探索者 Agent、偵查與傳令',
@@ -40,7 +42,8 @@ const AGENTS: Agent[] = [
     duties: ['整理正職、兼職與國外求職條件', '依條件提供各求職平台搜尋入口', '提醒你在來源網站確認職缺內容與招募狀態'],
     spots: ['匯職缺頁左下角'],
     accent: 'from-blue-100 to-sky-50 border-blue-200',
-  },
+  }
+  ] : []),
   {
     name: '白喵',
     title: '市場顧問 Agent',

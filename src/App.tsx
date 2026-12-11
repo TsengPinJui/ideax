@@ -1,6 +1,7 @@
 import XpToastLayer from './components/xp/XpToastLayer';
 import { reportXp } from './services/xpService';
 import { taipeiDay } from './data/xpRules';
+import { JOB_EXPLORER_OPEN } from './config/jobExplorer';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { openInKingdomPanel } from './utils/kingdomPanel';
 import { AppProvider, useApp } from './context/AppContext';
@@ -681,6 +682,18 @@ function MainContent() {
   }, [fullscreenEmbedApp]);
 
   // 同步全站 2D 頁面的即時真人位置至 3D 創點島人流系統
+  // 匯職缺暫停開放：非管理員由任何入口（網址 /jobs、小燈泡、創點島、3D 世界）進入時導回首頁
+  useEffect(() => {
+    if (activeTab === 'job_explorer' && !JOB_EXPLORER_OPEN && currentUser?.role !== 'admin') {
+      setActiveTab('explore');
+      try {
+        if (window.location.pathname === '/jobs' || window.location.pathname === '/job-explorer') {
+          window.history.replaceState({}, '', '/');
+        }
+      } catch {}
+    }
+  }, [activeTab, currentUser?.role]);
+
   useEffect(() => {
     if (activeTab === 'island_explorer') return;
     const sessionId = getOrCreateIslandSessionId();
@@ -3812,7 +3825,7 @@ function MainContent() {
         )}
 
         {/* 1.9 Job Explorer Tab: 匯職缺 (探險家 AI) */}
-        {activeTab === 'job_explorer' && <JobExplorerView />}
+        {activeTab === 'job_explorer' && (JOB_EXPLORER_OPEN || currentUser?.role === 'admin') && <JobExplorerView />}
 
         {/* 2. Solvers Tab: Certified Experts */}
         {activeTab === 'solvers' && (

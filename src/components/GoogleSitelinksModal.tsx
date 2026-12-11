@@ -1,4 +1,5 @@
 import { EXPERT_APPLICATION_OPEN } from '../config/expertApplication';
+import { JOB_EXPLORER_OPEN } from '../config/jobExplorer';
 import React, { useState } from 'react';
 import {
   X,
@@ -51,6 +52,7 @@ export const GoogleSitelinksModal: React.FC<GoogleSitelinksModalProps> = ({
   const ideaxSitelinks = GOOGLE_SITELINKS.filter(
     (s) =>
       s.category === 'ideax' &&
+      (JOB_EXPLORER_OPEN || s.id !== 'job_explorer') &&
       (isDefaultQuery ||
         s.name.toLowerCase().includes(queryLower) ||
         s.description.toLowerCase().includes(queryLower) ||
