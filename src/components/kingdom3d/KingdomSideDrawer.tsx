@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../../config/jobExplorer';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { SosoState } from './useSosoJobs';
 import {
@@ -823,6 +824,15 @@ export const KingdomSideDrawer: React.FC<{
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-3">
           <QuestionRows list={list} onPick={openQ} empty="榜單整理中。" />
+        </div>
+      </>
+    );
+  } else if (!JOB_EXPLORER_OPEN && (state?.kind === 'soso' || state?.kind === 'jobs' || state?.kind === 'job')) {
+    body = (
+      <>
+        <Header icon={Search} title="搜搜・問職缺" badge="求職廟" sub="匯職缺服務暫停開放" onClose={close} />
+        <div className="flex-1 px-4 py-6 text-[15px] text-stone-600 leading-relaxed">
+          搜搜的找職缺服務目前暫停開放，重新開放時會另行公告，敬請期待。
         </div>
       </>
     );

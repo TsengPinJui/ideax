@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../../config/jobExplorer';
 import { useCallback, useRef, useState } from 'react';
 
 /** 求職廟搜搜：用自然語言說需求 → 匯職缺的理解與搜尋（免費功能）→ 結果寫到兩旁畫卷與側欄 */
@@ -56,6 +57,7 @@ export function useSosoJobs(onResults: (jobs: SosoJob[], status: SosoState['stat
       setSt((s) => ({ ...s, busy: true, status: 'loading', canSearch: false }));
       onResults([], 'loading', brief);
       try {
+        if (!JOB_EXPLORER_OPEN) throw new Error('匯職缺目前暫停開放');
         const res = await fetch('/api/job-explorer/search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

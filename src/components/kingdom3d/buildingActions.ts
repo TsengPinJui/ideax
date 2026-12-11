@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../../config/jobExplorer';
 import type { RegionId } from './types';
 
 /**
@@ -74,8 +75,11 @@ export const BUILDING_ACTIONS: Record<string, KingdomActionButton[]> = {
 
 /** 沒有特別設定的建築：依原本的 targetModule 給一個前往按鈕 */
 export function actionsForBuilding(id: string, targetModule?: string, label?: string): KingdomActionButton[] {
+  // 匯職缺暫停開放：求職廟與任何前往職缺的按鈕都不顯示
+  const isJobModule = (m?: string) => m === 'jobs' || m === 'job_explorer';
+  if (!JOB_EXPLORER_OPEN && (id === 'career-temple' || isJobModule(targetModule))) return [];
   const list = BUILDING_ACTIONS[id];
-  if (list) return list;
+  if (list) return JOB_EXPLORER_OPEN ? list : list.filter((b: any) => !isJobModule(b?.action?.module));
   if (!targetModule) return [];
   return [{ label: label || '前往', action: mod(targetModule), primary: true }];
 }
