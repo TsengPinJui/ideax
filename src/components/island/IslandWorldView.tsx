@@ -1518,7 +1518,8 @@ export const IslandWorldView: React.FC<IslandWorldViewProps> = ({
                       )}
                       {selectedIsland?.id === 'career' && (
                         <>
-                          <button
+                          {JOB_EXPLORER_OPEN && (
+<button
                             type="button"
                             onClick={() => handleOpenFormModal('career_wish')}
                             className="quick-post-btn"
@@ -1526,6 +1527,7 @@ export const IslandWorldView: React.FC<IslandWorldViewProps> = ({
                             <BriefcaseBusiness size={14} className="text-amber-700" />
                             <span>求籤許願</span>
                           </button>
+)}
                           <button
                             type="button"
                             onClick={() => {
@@ -2212,7 +2214,11 @@ export const IslandWorldView: React.FC<IslandWorldViewProps> = ({
                       </div>
 
                       <div className="grid grid-cols-1 gap-2">
-                        <button
+                        {!JOB_EXPLORER_OPEN && (
+                          <p className="text-xs text-amber-900/80 font-bold text-center py-2">搜搜的找職缺服務暫停開放，敬請期待。</p>
+                        )}
+                        {JOB_EXPLORER_OPEN && (
+<button
                           type="button"
                           onClick={() => handleOpenFormModal('career_wish')}
                           className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-700 to-amber-800 hover:from-amber-800 hover:to-amber-900 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all"
@@ -2220,6 +2226,7 @@ export const IslandWorldView: React.FC<IslandWorldViewProps> = ({
                           <span>🧧 求籤（填需求）</span>
                           <ArrowRight size={14} />
                         </button>
+)}
                         {JOB_EXPLORER_OPEN && (
 <button
                           type="button"
@@ -2981,6 +2988,7 @@ export const IslandWorldView: React.FC<IslandWorldViewProps> = ({
                 >
                   痛點難題
                 </button>
+{JOB_EXPLORER_OPEN && (
                 <button
                   type="button"
                   className={formType === 'career_wish' ? 'active' : ''}
@@ -2988,6 +2996,7 @@ export const IslandWorldView: React.FC<IslandWorldViewProps> = ({
                 >
                   求職許願
                 </button>
+)}
                 <button
                   type="button"
                   className={formType === 'headhunter_match' ? 'active' : ''}

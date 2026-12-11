@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#355',
+    version: 'v5.1.3',
+    releaseDate: '2026.12.11',
+    releaseTime: '10:30',
+    author: 'IdeaX 核心工程團隊',
+    summary: '3D 地圖與創點島漫遊的找職缺功能暫停',
+    changes: [
+      '3D 地圖求職廟、搜搜與職缺畫卷改為顯示暫停開放，不再提供找職缺按鈕',
+      '創點島漫遊的求籤許願、求職許願與匯職缺按鈕暫停顯示',
+    ],
+  },
+  {
     seqNumber: '#354',
     version: 'v5.1.2',
     releaseDate: '2026.12.11',
@@ -4380,6 +4392,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#355** | **v5.1.3** | 2026.12.11 | 10:30 | IdeaX 創點子核心 | 3D 地圖與漫遊的找職缺暫停 |
 | **#354** | **v5.1.2** | 2026.12.11 | 10:26 | IdeaX 創點子核心 | 匯職缺暫停開放 |
 | **#353** | **v5.1.1** | 2026.12.09 | 19:50 | IdeaX 創點子核心 | 管理員權限與專屬資料保護強化 |
 | **#352** | **v5.1.0** | 2026.12.09 | 19:37 | IdeaX 創點子核心 | 5.1：創星季公布前資料全面保密 |

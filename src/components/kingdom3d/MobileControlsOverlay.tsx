@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../../config/jobExplorer';
 import React, { useRef, useState, useEffect } from 'react';
 import { BuildingInteractable, Portal, RegionId } from './types';
 import {
@@ -132,7 +133,7 @@ function getBuildingFeatureLabel(b: BuildingInteractable): string {
     case 'career-academy':
       return '翰林院（找領域專家）';
     case 'career-temple':
-      return '求職廟（找職缺／問搜搜）';
+      return JOB_EXPLORER_OPEN ? '求職廟（找職缺／問搜搜）' : '求職廟（暫停開放）';
     case 'hanlin-headhunter':
       return '人才獵頭與專家媒合';
     default:

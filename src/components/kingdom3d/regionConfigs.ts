@@ -1,3 +1,4 @@
+import { JOB_EXPLORER_OPEN } from '../../config/jobExplorer';
 import * as THREE from 'three';
 import {
   RegionId,
@@ -813,13 +814,12 @@ const careerBuildings: BuildingInteractable[] = [
     exterior: 'temple',
     colorHex: 0xe11d48,
     interactionRadius: 4.8,
-    description: '填寫求職條件，由搜搜為你整理並在全網匯職缺搜尋最新機會。',
-    targetModule: 'job_explorer',
+    description: JOB_EXPLORER_OPEN ? '填寫求職條件，由搜搜為你整理並在全網匯職缺搜尋最新機會。' : '求職廟找職缺服務暫停開放，敬請期待。',
+    targetModule: 'job_explorer', // 暫停期間由按鈕過濾與首頁導回處理
     previewBadge: '徵才島',
-    previewFeatures: [
-      '求職廟靈籤祈願：填寫求職條件，比對全網匯職缺',
-      '探索者 Agent「搜搜」駐守服務',
-    ],
+    previewFeatures: JOB_EXPLORER_OPEN
+      ? ['求職廟靈籤祈願：填寫求職條件，比對全網匯職缺', '探索者 Agent「搜搜」駐守服務']
+      : ['找職缺服務暫停開放'],
     mockData: {
       stats: '駐守角色：搜搜（探索者 Agent）',
       notice: '搜搜：「填寫求職條件，我幫你比對全網匯職缺！」',
