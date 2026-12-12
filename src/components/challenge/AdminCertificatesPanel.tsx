@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Download, FileText, Loader2, Lock, RefreshCw, Unlock } from 'lucide-react';
-import { fetchAdminCertificates, setCertificatesReleased, distributeRewardsNow, sendResultNotifications, uploadCertificateFile, applyDefaultRankingNow, markNotificationSent, saveDefaultRankingText, type AdminDefaultRankItem, type AdminRewardGrant, type AdminNotifyItem, type RewardDistributionResult } from '../../services/competitionClientService';
+import { fetchAdminCertificates, setCertificatesReleased, distributeRewardsNow, sendResultNotifications, uploadCertificateFile, applyDefaultRankingNow, markNotificationSent, setCertificateName, setCertificateMember, saveDefaultRankingText, type AdminDefaultRankItem, type AdminRewardGrant, type AdminNotifyItem, type RewardDistributionResult } from '../../services/competitionClientService';
 import { downloadCertificate, renderCertificateJpegBase64, type CertificateData } from '../../utils/competitionCertificate';
 
 // 管理員：自動產生參賽證明、獎狀與獎勵清單；確認名次後開放參賽者自行下載
@@ -143,6 +143,44 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
       onToast?.(`❌ ${e?.message || '套用失敗'}`);
     } finally {
       setApplyingDefault(false);
+    }
+  };
+
+  const renameCert = async (c: CertificateData) => {
+    const key = c.individual ? `cert:${c.certNo}` : `user:${c.userId}`;
+    const name = window.prompt(
+      c.individual ? '更正此團隊成員的姓名（留空則取消更正）：' : '更正此人的姓名（會套用到他的所有證明與獎狀；留空則取消更正）：',
+      c.recipientName
+    );
+    if (name === null) return;
+    try {
+      await setCertificateName(key, name);
+      onToast?.('✅ 姓名已更正，證明與獎狀會以新姓名產生；如已寄出通知，可重新產生圖檔後重寄');
+      load();
+    } catch (e: any) {
+      onToast?.(`❌ ${e?.message || '更正失敗'}`);
+    }
+  };
+  const [memberLeader, setMemberLeader] = useState('');
+  const [memberName, setMemberName] = useState('');
+  const addMember = async () => {
+    if (!memberLeader || !memberName.trim()) return;
+    try {
+      await setCertificateMember(memberLeader, memberName.trim());
+      onToast?.(`✅ 已新增 ${memberName.trim()} 的參賽證明（由隊長帳號下載）`);
+      setMemberName('');
+      load();
+    } catch (e: any) {
+      onToast?.(`❌ ${e?.message || '新增失敗'}`);
+    }
+  };
+  const removeMember = async (c: CertificateData) => {
+    if (!c.memberOf || !window.confirm(`移除 ${c.recipientName} 的參賽證明？（報名名單內的成員無法移除）`)) return;
+    try {
+      await setCertificateMember(c.memberOf, c.recipientName, true);
+      load();
+    } catch (e: any) {
+      onToast?.(`❌ ${e?.message || '移除失敗'}`);
     }
   };
 
@@ -326,6 +364,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
             busy={busy}
             onDownload={dl}
             onDownloadAll={() => downloadAll(majorAwards.filter(match))}
+            onRename={renameCert}
             empty="尚無已確認的決選名次。"
           />
           <Section
@@ -334,13 +373,36 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
             busy={busy}
             onDownload={dl}
             onDownloadAll={() => downloadAll(painSubmit.filter(match))}
+            onRename={renameCert}
             empty="尚無審核通過的痛點。"
           />
+          <div className="p-3 rounded-2xl border border-stone-200 bg-stone-50 space-y-2">
+            <p className="text-xs font-black text-stone-800">新增團隊成員參賽證明</p>
+            <p className="text-[11px] text-stone-500">報名名單內的成員會自動核發；名單外的成員可在此加入。成員證明掛在隊長帳號下，由隊長下載，通知信也會附給隊長。</p>
+            <div className="flex gap-2 flex-wrap">
+              <select value={memberLeader} onChange={(e) => setMemberLeader(e.target.value)} className="px-2 py-1.5 rounded-xl border border-stone-200 text-xs bg-white min-w-[10rem]">
+                <option value="">選擇隊長／參賽者</option>
+                {participation
+                  .filter((c) => !c.individual)
+                  .map((c) => (
+                    <option key={c.userId} value={c.userId}>
+                      {c.teamName ? `${c.teamName}（${c.recipientName}）` : c.recipientName}
+                    </option>
+                  ))}
+              </select>
+              <input value={memberName} onChange={(e) => setMemberName(e.target.value)} placeholder="成員姓名" className="px-2 py-1.5 rounded-xl border border-stone-200 text-xs flex-1 min-w-[6rem]" />
+              <button type="button" onClick={addMember} disabled={!memberLeader || !memberName.trim()} className="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-black cursor-pointer disabled:opacity-50">
+                新增
+              </button>
+            </div>
+          </div>
           <Section
             title={`參賽證明（${participation.length}）`}
             list={participation.filter(match)}
             busy={busy}
             onDownload={dl}
+            onRename={renameCert}
+            onRemove={removeMember}
             empty="尚無具參賽資格者。"
           />
         </>
@@ -355,6 +417,8 @@ function Section({
   busy,
   onDownload,
   onDownloadAll,
+  onRename,
+  onRemove,
   empty,
 }: {
   title: string;
@@ -362,6 +426,8 @@ function Section({
   busy: string | null;
   onDownload: (c: CertificateData) => void;
   onDownloadAll?: () => void;
+  onRename?: (c: CertificateData) => void;
+  onRemove?: (c: CertificateData) => void;
   empty: string;
 }) {
   return (
@@ -386,6 +452,7 @@ function Section({
               <div className="min-w-0 flex-1 text-xs space-y-0.5">
                 <p className="font-black text-stone-900">
                   {c.title}・{c.recipientName}
+                  {c.individual ? <span className="font-bold text-sky-700">（團隊成員）</span> : null}
                   {c.teamName ? <span className="font-bold text-stone-500">（{c.teamName}）</span> : null}
                 </p>
                 {c.proposalTitle && <p className="text-stone-600">作品／痛點：{c.proposalTitle}</p>}
@@ -393,6 +460,18 @@ function Section({
                 {c.entries && c.entries.length > 0 && <p className="text-stone-600">{c.entries.join('；')}</p>}
                 {c.rewardText && <p className="text-amber-800 font-bold">獎勵：{c.rewardText}</p>}
                 <p className="text-stone-400 font-mono">{c.certNo}</p>
+              </div>
+              <div className="flex flex-col gap-1 shrink-0">
+              {onRename && (
+                <button type="button" onClick={() => onRename(c)} className="px-2.5 py-1 rounded-xl border border-stone-200 text-stone-700 text-[11px] font-bold cursor-pointer">
+                  更正姓名
+                </button>
+              )}
+              {onRemove && c.memberOf && (
+                <button type="button" onClick={() => onRemove(c)} className="px-2.5 py-1 rounded-xl border border-rose-200 text-rose-700 text-[11px] font-bold cursor-pointer">
+                  移除
+                </button>
+              )}
               </div>
               <button
                 type="button"

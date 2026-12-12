@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#357',
+    version: 'v5.1.5',
+    releaseDate: '2026.12.12',
+    releaseTime: '20:15',
+    author: 'IdeaX 核心工程團隊',
+    summary: '創星季證明與獎狀可更正姓名、核發團隊成員參賽證明',
+    changes: [
+      '後台「參賽證明與獎狀」可更正得獎者或參賽者姓名，證明、獎狀與查驗同步採用更正後姓名',
+      '報名名單內的團隊成員自動核發個人參賽證明；名單外的成員可由管理員加入，由隊長帳號下載',
+    ],
+  },
+  {
     seqNumber: '#356',
     version: 'v5.1.4',
     releaseDate: '2026.12.12',
@@ -4404,6 +4416,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#357** | **v5.1.5** | 2026.12.12 | 20:15 | IdeaX 創點子核心 | 證明可更正姓名與核發團隊成員證明 |
 | **#356** | **v5.1.4** | 2026.12.12 | 19:06 | IdeaX 創點子核心 | 公布期間確認名次後即公布 |
 | **#355** | **v5.1.3** | 2026.12.11 | 10:30 | IdeaX 創點子核心 | 3D 地圖與漫遊的找職缺暫停 |
 | **#354** | **v5.1.2** | 2026.12.11 | 10:26 | IdeaX 創點子核心 | 匯職缺暫停開放 |

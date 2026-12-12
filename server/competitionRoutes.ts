@@ -58,6 +58,8 @@ import {
   saveDefaultRankingFromText,
   getDefaultPreviewRanks,
   revokePrePublishStarBadges,
+  setCertNameOverride,
+  setCertExtraMember,
 } from './competitionService';
 import { StarSeasonStage, StarSeasonTrack, COMPETITION_POINTS_CONFIG, DEFAULT_COMPETITION_SCHEDULE } from '../src/types/competition';
 import { isKnownEmbeddableHost } from '../src/utils/embedPlatforms';
@@ -1813,6 +1815,30 @@ router.post('/admin/certificates/results-report', async (req: Request, res: Resp
     res.json({ success: true, result });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：更正證書姓名（key 為 user:<uid> 或 cert:<certNo>；name 空白則取消更正）
+router.post('/admin/certificates/name-override', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await setCertNameOverride(admin.uid, String(req.body?.key || ''), String(req.body?.name || ''));
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// 管理員：新增／移除團隊成員參賽證明（掛在隊長帳號下）
+router.post('/admin/certificates/members', async (req: Request, res: Response) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await setCertExtraMember(admin.uid, String(req.body?.leaderUserId || ''), String(req.body?.name || ''), Boolean(req.body?.remove));
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
   }
 });
 
