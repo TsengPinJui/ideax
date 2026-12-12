@@ -2866,8 +2866,10 @@ export interface CertificateReleaseState {
 }
 
 const CERT_SETTINGS_DOC = { col: 'competition_settings', id: 'certificates' };
-// 公布結果日：12/16 00:00（台灣時間）起才同步開放參賽者下載與公開查驗，即使管理員提前確認名次
-export const CERTIFICATE_OPEN_AT = '2026-12-16T00:00:00+08:00';
+// 公布期間 12/12～12/16：管理員確認後立即公布（開放下載、發放點數、寄送通知）
+export const CERTIFICATE_OPEN_AT = '2026-12-12T00:00:00+08:00';
+// 12/16 00:00 仍未確認時，系統自動套用預設結果並公布
+export const RESULTS_AUTO_PUBLISH_AT = '2026-12-16T00:00:00+08:00';
 function certificatesOpenNow(state: CertificateReleaseState): boolean {
   return Boolean(state.released) && Date.now() >= new Date(CERTIFICATE_OPEN_AT).getTime();
 }
@@ -3205,7 +3207,7 @@ export async function applyDefaultRanking(by: string): Promise<{ applied: number
  * 然後自動開放下載（後續由點數發放與通知信流程接手）
  */
 export async function autoPublishWithDefaultIfNeeded(): Promise<{ action: string }> {
-  if (Date.now() < new Date(CERTIFICATE_OPEN_AT).getTime()) return { action: 'not_yet' };
+  if (Date.now() < new Date(RESULTS_AUTO_PUBLISH_AT).getTime()) return { action: 'not_yet' };
   const snap = await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).get();
   const d: any = snap.exists ? snap.data() : {};
   if (d?.released) return { action: 'already_released' };

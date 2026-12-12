@@ -134502,6 +134502,7 @@ __export(competitionService_exports, {
   FieldValue: () => FieldValue3,
   INITIAL_SITE_VISITS_BASE: () => INITIAL_SITE_VISITS_BASE,
   PROPOSAL_CONTENT_PRIVATE_NOTE: () => PROPOSAL_CONTENT_PRIVATE_NOTE,
+  RESULTS_AUTO_PUBLISH_AT: () => RESULTS_AUTO_PUBLISH_AT,
   addProposalComment: () => addProposalComment,
   adminAuth: () => adminAuth,
   adminDb: () => adminDb,
@@ -136705,7 +136706,7 @@ async function applyDefaultRanking(by2) {
   return { applied, missing };
 }
 async function autoPublishWithDefaultIfNeeded() {
-  if (Date.now() < new Date(CERTIFICATE_OPEN_AT).getTime()) return { action: "not_yet" };
+  if (Date.now() < new Date(RESULTS_AUTO_PUBLISH_AT).getTime()) return { action: "not_yet" };
   const snap = await adminDb.collection(CERT_SETTINGS_DOC.col).doc(CERT_SETTINGS_DOC.id).get();
   const d = snap.exists ? snap.data() : {};
   if (d?.released) return { action: "already_released" };
@@ -136812,7 +136813,7 @@ async function grantStarBadgesOnPublish() {
   }
   return n;
 }
-var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, AWARD_META, DEFAULT_RANKING_DOC, PROPOSAL_CONTENT_PRIVATE_NOTE, mirrorsRedacted, lastBadgeRevokeAt;
+var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, RESULTS_AUTO_PUBLISH_AT, AWARD_META, DEFAULT_RANKING_DOC, PROPOSAL_CONTENT_PRIVATE_NOTE, mirrorsRedacted, lastBadgeRevokeAt;
 var init_competitionService = __esm({
   "server/competitionService.ts"() {
     init_app();
@@ -137097,7 +137098,8 @@ var init_competitionService = __esm({
     PRESENCE_WINDOW_MS = 5 * 60 * 1e3;
     cachedOnline = { count: 1, at: 0 };
     CERT_SETTINGS_DOC = { col: "competition_settings", id: "certificates" };
-    CERTIFICATE_OPEN_AT = "2026-12-16T00:00:00+08:00";
+    CERTIFICATE_OPEN_AT = "2026-12-12T00:00:00+08:00";
+    RESULTS_AUTO_PUBLISH_AT = "2026-12-16T00:00:00+08:00";
     AWARD_META = {
       champion: { title: "\u51A0\u8ECD", reward: "NT$20,000 \u73FE\u91D1 \uFF0B 8,000 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u6700\u9AD8\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$30,000\uFF09" },
       runner_up: { title: "\u4E9E\u8ECD", reward: "NT$6,000 \u73FE\u91D1 \uFF0B 3,200 \u9EDE\u5E73\u53F0\u9EDE\u6578\uFF08\u6548\u671F 180 \u65E5\uFF09\uFF0B \u5B98\u65B9\u300C\u5275\u4E4B\u661F\u300D\u69AE\u8B7D\u5FBD\u7AE0\uFF08\u7E3D\u50F9\u503C NT$10,000\uFF09" },
@@ -177163,7 +177165,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.1.3";
+var APP_VERSION = "5.1.4";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

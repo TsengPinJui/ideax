@@ -22,7 +22,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [openAt, setOpenAt] = useState<string>('2026-12-16T00:00:00+08:00');
+  const [openAt, setOpenAt] = useState<string>('2026-12-12T00:00:00+08:00');
   const openReached = Date.now() >= new Date(openAt).getTime();
 
   const load = () => {
@@ -66,7 +66,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
         next
           ? openReached
             ? `✅ 已公布並開放下載${describeDistribution(r.distribution)}`
-            : '✅ 已確認名次，將於 12/16 00:00 公布結果時自動開放下載並發放點數'
+            : '✅ 已確認名次，將於 12/12 公布期間開始時自動公布'
           : '🔒 已撤回下載，參賽者暫時無法下載'
       );
       load();
@@ -77,7 +77,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
     }
   };
 
-  // 證書日期：公布結果日（12/16）或之後的確認日
+  // 證書日期：公布期間開始日（12/12）或之後的確認日
   // 預先產生所有證書圖檔並上傳，公布時通知信會自動附上
   const generateFiles = async () => {
     const list = certs;
@@ -246,7 +246,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
           <Step n="1" title="決選名次" desc="貼上或套用預設結果；也可到「④ 決選名次確認」自行調整。" />
           <DefaultRankingSection items={defaultRanking} applying={applyingDefault} released={release.released} onApply={applyDefault} onSaved={load} onToast={onToast} />
 
-          <Step n="2" title="確認並開放公布" desc="12/16 00:00 起同步開放下載、發放點數並寄出通知信。" />
+          <Step n="2" title="確認並開放公布" desc="公布期間 12/12～12/16：確認後立即公布，同步開放下載、發放點數並寄出通知信。" />
       {/* 開放狀態 */}
       <div
         className={`p-4 rounded-2xl border text-xs space-y-2 ${
@@ -259,7 +259,7 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
             {release.released
               ? openReached
                 ? '已開放參賽者下載'
-                : '名次已確認：將於 12/16 00:00 公布結果時自動開放下載'
+                : '名次已確認：將於 12/12 公布期間開始時自動公布'
               : '尚未確認名次：參賽者目前無法下載'}
           </div>
           <div className="flex items-center gap-2">
@@ -284,7 +284,8 @@ export default function AdminCertificatesPanel({ onToast }: { onToast?: (msg: st
           <li>
             決選名次須先在「④ 決選名次確認」設定並勾選官方確認，或套用上方預設結果，才會列入獎狀與獎勵清單。
           </li>
-          <li>按下「確認名次並開放下載」後，要到 12/16 00:00 公布結果時才同步開放下載（創星季個人選單「參賽證明與獎狀」），並自動發放點數獎勵；沒有參賽資格或未獲獎者無法下載。</li>
+          <li>公布期間（12/12～12/16）按下「確認名次並開放下載」即立即公布：開放下載（創星季個人選單「參賽證明與獎狀」）、自動發放點數並寄送通知信；沒有參賽資格或未獲獎者無法下載。</li>
+          <li>12/16 00:00 前仍未確認時，系統自動套用預設結果並公布。</li>
           <li>點數依競賽辦法自動計算、每筆只入帳一次；現金獎金與實體好禮仍需人工發放。</li>
           {!hasTop3 && <li className="font-bold">目前尚無已確認的前三名，開放前請先完成名次確認。</li>}
         </ul>
@@ -595,7 +596,7 @@ function NotifySection({
         </div>
       </div>
       <p className="text-[11px] text-stone-500 leading-relaxed">
-        公布結果時（12/16 00:00 且已確認名次）會自動寄出通知信；若已產生證書圖檔，信中會附上該收件人的參賽證明與獎狀。手動寄出者可勾選左側方框確認，系統就不會再自動寄送。
+        公布時（12/12～12/16 確認名次後）會自動寄出通知信；若已產生證書圖檔，信中會附上該收件人的參賽證明與獎狀。手動寄出者可勾選左側方框確認，系統就不會再自動寄送。
         {!mailerConfigured && ' 目前尚未設定寄信服務（RESEND_API_KEY），請展開各收件人，用可複製文案或寄送連結手動寄出。'}
       </p>
       {items.length === 0 ? (
@@ -739,7 +740,7 @@ function DefaultRankingSection({
     return (
       <section className="space-y-2">
         <h3 className="text-sm font-black text-stone-900">預設決選結果（只存在後台，分數僅管理員可見）</h3>
-        <p className="text-[11px] text-stone-500">貼上預設名次後，12/16 公布時間到若名次未經更動，系統會自動套用並公布。</p>
+        <p className="text-[11px] text-stone-500">貼上預設名次後，若 12/16 00:00 前仍未確認名次，系統會自動套用並公布。</p>
         {editor}
       </section>
     );
@@ -765,7 +766,7 @@ function DefaultRankingSection({
         )}
       </div>
       <p className="text-[11px] text-stone-500 leading-relaxed">
-        12/16 00:00 公布時間到時，若尚未有任何經確認的決選名次、也沒有按過「撤回下載」，系統會自動套用以下名次並公布結果（同步開放下載、發放點數與寄送通知）。
+        12/16 00:00 前若尚未確認任何決選名次、也沒有按過「撤回下載」，系統會自動套用以下名次並公布結果（同步開放下載、發放點數與寄送通知）。
         若要改名次，請在「決選名次與痛點採用獎勵」設定並確認，系統就會改用你的版本。
       </p>
       <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white">

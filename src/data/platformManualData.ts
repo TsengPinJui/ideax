@@ -41,6 +41,18 @@ export interface PlatformVersionLog {
 
 export const INITIAL_VERSION_LOGS: PlatformVersionLog[] = [
   {
+    seqNumber: '#356',
+    version: 'v5.1.4',
+    releaseDate: '2026.12.12',
+    releaseTime: '19:06',
+    author: 'IdeaX 核心工程團隊',
+    summary: '創星季公布期間 12/12～12/16 確認名次後即公布',
+    changes: [
+      '公布期間 12/12～12/16 內，管理員確認名次後立即公布結果，同步開放證明與獎狀下載、發放點數並寄送通知信',
+      '12/16 00:00 前仍未確認名次時，系統自動套用預設結果並公布',
+    ],
+  },
+  {
     seqNumber: '#355',
     version: 'v5.1.3',
     releaseDate: '2026.12.11',
@@ -4392,6 +4404,7 @@ export const DEFAULT_PLATFORM_DOCUMENTS: PlatformDocument[] = [
 
 | 序號 | 版本號 | 發布日期 | 發布時間 (UTC+8) | 責任單位 | 主要更新項目 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **#356** | **v5.1.4** | 2026.12.12 | 19:06 | IdeaX 創點子核心 | 公布期間確認名次後即公布 |
 | **#355** | **v5.1.3** | 2026.12.11 | 10:30 | IdeaX 創點子核心 | 3D 地圖與漫遊的找職缺暫停 |
 | **#354** | **v5.1.2** | 2026.12.11 | 10:26 | IdeaX 創點子核心 | 匯職缺暫停開放 |
 | **#353** | **v5.1.1** | 2026.12.09 | 19:50 | IdeaX 創點子核心 | 管理員權限與專屬資料保護強化 |

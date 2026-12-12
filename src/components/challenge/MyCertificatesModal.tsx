@@ -78,7 +78,7 @@ export default function MyCertificatesModal({ isOpen, onClose }: Props) {
           <p className="text-sm text-rose-600">{error}</p>
         ) : !released ? (
           <p className="text-sm text-stone-600 leading-relaxed">
-            參賽證明與獎狀將於 12/16 公布競賽結果時同步開放下載，屆時請再回來查看。
+            參賽證明與獎狀將於主辦單位公布競賽結果（12/12～12/16）時同步開放下載，屆時請再回來查看。
           </p>
         ) : certs.length === 0 ? (
           <p className="text-sm text-stone-600 leading-relaxed">

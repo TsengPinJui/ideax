@@ -774,7 +774,7 @@ export const CompetitionAdminReviewTab: React.FC<CompetitionAdminReviewTabProps>
             },
             {
               group: '② 決選與公布',
-              hint: '確認名次後，12/16 公布並發放',
+              hint: '12/12～12/16 確認名次後即公布並發放',
               tabs: [
                 { key: 'awards', step: '4', label: '決選名次確認', icon: Sparkles, badge: 0, badgeCls: '' },
                 { key: 'certificates', step: '5', label: '公布與發放（證明・點數・通知信）', icon: Award, badge: 0, badgeCls: '' },
