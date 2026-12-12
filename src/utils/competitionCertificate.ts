@@ -16,6 +16,8 @@ export interface CertificateData {
   rewardText?: string;
   entries?: string[];
   teamMemberCount?: number;
+  individual?: boolean;
+  memberOf?: string;
 }
 
 const W = 1654; // A4 直式 200dpi
@@ -230,7 +232,8 @@ export function renderCertificateCanvas(c: CertificateData, issuedAt?: string, b
   // 受證人：有團隊名稱時以團隊為主，下方註明（隊長 等人）；個人參賽則以姓名加「君」
   y += 120;
   const person = c.recipientName || '參賽者';
-  const team = c.teamName && c.teamName !== person ? c.teamName : '';
+  // 團隊成員個人證明：以個人姓名為主，團隊名稱列在下方
+  const team = !c.individual && c.teamName && c.teamName !== person ? c.teamName : '';
   ctx.textAlign = 'center';
   ctx.fillStyle = INK;
   if (team) {
@@ -253,6 +256,13 @@ export function renderCertificateCanvas(c: CertificateData, issuedAt?: string, b
     ctx.font = `600 56px ${SERIF}`;
     ctx.textAlign = 'left';
     ctx.fillText('君', W / 2 - 40 + nw / 2 + 30, y);
+    if (c.individual && c.teamName) {
+      y += 90;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#3f3a30';
+      ctx.font = `600 48px ${SERIF}`;
+      ctx.fillText(`（${c.teamName}）`, W / 2, y);
+    }
   }
   y += 30;
 

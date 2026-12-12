@@ -2857,6 +2857,8 @@ export interface CompetitionCertificate {
   rewardText?: string; // 依競賽辦法「柒、活動獎項」對應之獎勵內容
   entries?: string[]; // 參賽證明：參賽項目清單
   teamMemberCount?: number; // 報名之團隊成員數（不含隊長；0 代表個人參賽）
+  individual?: boolean; // 團隊成員個人證明：以個人姓名為主、團隊名稱列於下方
+  memberOf?: string; // 團隊成員證明所屬隊長 userId
 }
 
 export interface CertificateReleaseState {
@@ -3056,6 +3058,42 @@ export async function computeAllCertificates(opts?: { previewRanks?: Map<string,
       proposalTitle: pain.title,
       rewardText: AWARD_META.pain_point_submit.reward,
     });
+  }
+
+  // 團隊成員參賽證明：報名名單中的成員＋管理員手動加入者（掛在隊長帳號下，由隊長下載）
+  const overrides = await getCertOverrides();
+  const leaderCert = new Map(out.filter((c) => c.kind === 'participation').map((c) => [c.userId, c]));
+  const memberSeen = new Set<string>();
+  const addMember = (leaderUid: string, rawName: string) => {
+    const name = String(rawName || '').trim();
+    const lc = leaderCert.get(leaderUid);
+    if (!name || !lc || name === lc.recipientName) return;
+    const key = `${leaderUid}|${name}`;
+    if (memberSeen.has(key)) return;
+    memberSeen.add(key);
+    out.push({
+      certNo: makeCertNo(['participation-member', leaderUid, name], 'P'),
+      kind: 'participation',
+      title: '參賽證明',
+      recipientName: name,
+      teamName: lc.teamName,
+      userId: leaderUid,
+      entries: lc.entries,
+      individual: true,
+      memberOf: leaderUid,
+    });
+  };
+  regByUser.forEach((r, uid) => {
+    if (Array.isArray(r.teamMembers)) r.teamMembers.forEach((m: any) => addMember(uid, m?.name));
+  });
+  (overrides.extraMembers || []).forEach((m) => addMember(m.leaderUserId, m.name));
+
+  // 管理員更正姓名：user:<uid> 套用該帳號本人的所有證明；cert:<certNo> 只套用單一證明
+  for (const c of out) {
+    const byCert = overrides.names[`cert:${c.certNo}`];
+    const byUser = !c.individual ? overrides.names[`user:${c.userId}`] : undefined;
+    if (byCert) c.recipientName = byCert;
+    else if (byUser) c.recipientName = byUser;
   }
 
   // 附上報名的團隊成員數，證書以「團隊名稱（隊長 等人）」呈現
@@ -3328,4 +3366,44 @@ export async function grantStarBadgesOnPublish(): Promise<number> {
     } catch {}
   }
   return n;
+}
+
+
+// =============================================================================
+// 證書更正：姓名更正與團隊成員參賽證明（僅存後台資料庫）
+// =============================================================================
+const CERT_OVERRIDES_DOC = { col: 'competition_settings', id: 'cert_overrides' };
+export interface CertOverrides {
+  names: Record<string, string>;
+  extraMembers: Array<{ leaderUserId: string; name: string }>;
+}
+export async function getCertOverrides(): Promise<CertOverrides> {
+  try {
+    const snap = await adminDb.collection(CERT_OVERRIDES_DOC.col).doc(CERT_OVERRIDES_DOC.id).get();
+    const d: any = snap.exists ? snap.data() : {};
+    return { names: d?.names || {}, extraMembers: Array.isArray(d?.extraMembers) ? d.extraMembers : [] };
+  } catch {
+    return { names: {}, extraMembers: [] };
+  }
+}
+export async function setCertNameOverride(adminUid: string, key: string, name: string): Promise<void> {
+  if (!/^(user|cert):[\w-]{3,128}$/.test(key)) throw new Error('更正對象不正確');
+  const clean = String(name || '').trim();
+  if (clean.length > 40) throw new Error('姓名過長');
+  const cur = await getCertOverrides();
+  if (clean) cur.names[key] = clean;
+  else delete cur.names[key];
+  await adminDb.collection(CERT_OVERRIDES_DOC.col).doc(CERT_OVERRIDES_DOC.id).set(
+    { names: cur.names, extraMembers: cur.extraMembers, updatedAt: new Date().toISOString(), updatedBy: adminUid }
+  );
+}
+export async function setCertExtraMember(adminUid: string, leaderUserId: string, name: string, remove = false): Promise<void> {
+  const clean = String(name || '').trim();
+  if (!leaderUserId || !clean || clean.length > 40) throw new Error('請提供隊長與成員姓名');
+  const cur = await getCertOverrides();
+  const rest = cur.extraMembers.filter((m) => !(m.leaderUserId === leaderUserId && m.name === clean));
+  const next = remove ? rest : [...rest, { leaderUserId, name: clean }];
+  await adminDb.collection(CERT_OVERRIDES_DOC.col).doc(CERT_OVERRIDES_DOC.id).set(
+    { names: cur.names, extraMembers: next, updatedAt: new Date().toISOString(), updatedBy: adminUid }
+  );
 }

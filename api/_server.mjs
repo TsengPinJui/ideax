@@ -134516,6 +134516,7 @@ __export(competitionService_exports, {
   createProposal: () => createProposal,
   deleteMirrorAndFirestoreDoc: () => deleteMirrorAndFirestoreDoc,
   ensureProposalsSyncedToFirestore: () => ensureProposalsSyncedToFirestore,
+  getCertOverrides: () => getCertOverrides,
   getCertificateReleaseState: () => getCertificateReleaseState,
   getDefaultPreviewRanks: () => getDefaultPreviewRanks,
   getDefaultRanking: () => getDefaultRanking,
@@ -134544,6 +134545,8 @@ __export(competitionService_exports, {
   reviewProposalByAdmin: () => reviewProposalByAdmin,
   revokePrePublishStarBadges: () => revokePrePublishStarBadges,
   saveDefaultRankingFromText: () => saveDefaultRankingFromText,
+  setCertExtraMember: () => setCertExtraMember,
+  setCertNameOverride: () => setCertNameOverride,
   setCertificateReleaseState: () => setCertificateReleaseState,
   supportProposalWithPoints: () => supportProposalWithPoints,
   toggleLikeProposal: () => toggleLikeProposal,
@@ -136595,6 +136598,38 @@ async function computeAllCertificates(opts) {
       rewardText: AWARD_META.pain_point_submit.reward
     });
   }
+  const overrides = await getCertOverrides();
+  const leaderCert = new Map(out.filter((c) => c.kind === "participation").map((c) => [c.userId, c]));
+  const memberSeen = /* @__PURE__ */ new Set();
+  const addMember = (leaderUid, rawName) => {
+    const name4 = String(rawName || "").trim();
+    const lc = leaderCert.get(leaderUid);
+    if (!name4 || !lc || name4 === lc.recipientName) return;
+    const key = `${leaderUid}|${name4}`;
+    if (memberSeen.has(key)) return;
+    memberSeen.add(key);
+    out.push({
+      certNo: makeCertNo(["participation-member", leaderUid, name4], "P"),
+      kind: "participation",
+      title: "\u53C3\u8CFD\u8B49\u660E",
+      recipientName: name4,
+      teamName: lc.teamName,
+      userId: leaderUid,
+      entries: lc.entries,
+      individual: true,
+      memberOf: leaderUid
+    });
+  };
+  regByUser.forEach((r2, uid) => {
+    if (Array.isArray(r2.teamMembers)) r2.teamMembers.forEach((m2) => addMember(uid, m2?.name));
+  });
+  (overrides.extraMembers || []).forEach((m2) => addMember(m2.leaderUserId, m2.name));
+  for (const c of out) {
+    const byCert = overrides.names[`cert:${c.certNo}`];
+    const byUser = !c.individual ? overrides.names[`user:${c.userId}`] : void 0;
+    if (byCert) c.recipientName = byCert;
+    else if (byUser) c.recipientName = byUser;
+  }
   for (const c of out) {
     const r2 = regByUser.get(c.userId);
     if (r2 && Array.isArray(r2.teamMembers)) {
@@ -136813,7 +136848,37 @@ async function grantStarBadgesOnPublish() {
   }
   return n;
 }
-var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, RESULTS_AUTO_PUBLISH_AT, AWARD_META, DEFAULT_RANKING_DOC, PROPOSAL_CONTENT_PRIVATE_NOTE, mirrorsRedacted, lastBadgeRevokeAt;
+async function getCertOverrides() {
+  try {
+    const snap = await adminDb.collection(CERT_OVERRIDES_DOC.col).doc(CERT_OVERRIDES_DOC.id).get();
+    const d = snap.exists ? snap.data() : {};
+    return { names: d?.names || {}, extraMembers: Array.isArray(d?.extraMembers) ? d.extraMembers : [] };
+  } catch {
+    return { names: {}, extraMembers: [] };
+  }
+}
+async function setCertNameOverride(adminUid, key, name4) {
+  if (!/^(user|cert):[\w-]{3,128}$/.test(key)) throw new Error("\u66F4\u6B63\u5C0D\u8C61\u4E0D\u6B63\u78BA");
+  const clean = String(name4 || "").trim();
+  if (clean.length > 40) throw new Error("\u59D3\u540D\u904E\u9577");
+  const cur = await getCertOverrides();
+  if (clean) cur.names[key] = clean;
+  else delete cur.names[key];
+  await adminDb.collection(CERT_OVERRIDES_DOC.col).doc(CERT_OVERRIDES_DOC.id).set(
+    { names: cur.names, extraMembers: cur.extraMembers, updatedAt: (/* @__PURE__ */ new Date()).toISOString(), updatedBy: adminUid }
+  );
+}
+async function setCertExtraMember(adminUid, leaderUserId, name4, remove = false) {
+  const clean = String(name4 || "").trim();
+  if (!leaderUserId || !clean || clean.length > 40) throw new Error("\u8ACB\u63D0\u4F9B\u968A\u9577\u8207\u6210\u54E1\u59D3\u540D");
+  const cur = await getCertOverrides();
+  const rest = cur.extraMembers.filter((m2) => !(m2.leaderUserId === leaderUserId && m2.name === clean));
+  const next = remove ? rest : [...rest, { leaderUserId, name: clean }];
+  await adminDb.collection(CERT_OVERRIDES_DOC.col).doc(CERT_OVERRIDES_DOC.id).set(
+    { names: cur.names, extraMembers: next, updatedAt: (/* @__PURE__ */ new Date()).toISOString(), updatedBy: adminUid }
+  );
+}
+var isIgnorableFirestoreSdkLog, origServerError, origServerWarn, serviceAccount, hasAdminCredentials, clientApp, rawFirestoreDb, LOCAL_DB_FILE, localDbStore, isFirestoreReadQuotaExhausted, saveLocalDbTimer, FieldValue3, clientWrappedDb, serverFsPromise, AUTO_ID_CHARS, serverBackedDb, adminDb, adminAuth, adminCheckCache, ADMIN_CHECK_TTL_MS, DATABASE_PROPOSALS_SEED_VERSION, agentAuthorFields, isDatabaseSeedInProgress, isDatabaseSeedDone, INITIAL_SITE_VISITS_BASE, PAGEVIEW_BASELINE_TARGET, activePresenceSessions, PRESENCE_TTL_MS, PRESENCE_COLLECTION, PRESENCE_WINDOW_MS, cachedOnline, CERT_SETTINGS_DOC, CERTIFICATE_OPEN_AT, RESULTS_AUTO_PUBLISH_AT, AWARD_META, DEFAULT_RANKING_DOC, PROPOSAL_CONTENT_PRIVATE_NOTE, mirrorsRedacted, lastBadgeRevokeAt, CERT_OVERRIDES_DOC;
 var init_competitionService = __esm({
   "server/competitionService.ts"() {
     init_app();
@@ -137112,6 +137177,7 @@ var init_competitionService = __esm({
     PROPOSAL_CONTENT_PRIVATE_NOTE = "\u6A21\u64EC\u52DF\u8CC7\u968E\u6BB5\u5DF2\u7D50\u675F\uFF0C\u63D0\u6848\u5167\u5BB9\u8F49\u70BA\u4E0D\u516C\u958B\u986F\u793A";
     mirrorsRedacted = false;
     lastBadgeRevokeAt = 0;
+    CERT_OVERRIDES_DOC = { col: "competition_settings", id: "cert_overrides" };
   }
 });
 
@@ -173643,6 +173709,26 @@ router.post("/admin/certificates/results-report", async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+router.post("/admin/certificates/name-override", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await setCertNameOverride(admin.uid, String(req.body?.key || ""), String(req.body?.name || ""));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+router.post("/admin/certificates/members", async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await setCertExtraMember(admin.uid, String(req.body?.leaderUserId || ""), String(req.body?.name || ""), Boolean(req.body?.remove));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
 router.post("/admin/certificates/notify-mark", async (req, res) => {
   try {
     const admin = await requireAdmin(req, res);
@@ -177165,7 +177251,7 @@ var FALLBACK_USD_RATES = {
 };
 
 // src/data/versionData.ts
-var APP_VERSION = "5.1.4";
+var APP_VERSION = "5.1.5";
 
 // src/utils/titleFormat.ts
 var COMMON_TECH_TERMS = /* @__PURE__ */ new Set([

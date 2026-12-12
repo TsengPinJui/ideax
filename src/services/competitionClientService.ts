@@ -739,3 +739,13 @@ export async function setProposalAttachmentsPrivate(proposalId: string, isPrivat
   });
   return Boolean(data.attachmentsPrivate);
 }
+
+/** 管理員：更正證書姓名（key：user:<uid> 套用本人全部證明；cert:<certNo> 只套用單一證明；name 空白取消） */
+export async function setCertificateName(key: string, name: string): Promise<void> {
+  await authedJson('/api/competition/admin/certificates/name-override', { method: 'POST', body: JSON.stringify({ key, name }) });
+}
+
+/** 管理員：新增／移除團隊成員參賽證明 */
+export async function setCertificateMember(leaderUserId: string, name: string, remove = false): Promise<void> {
+  await authedJson('/api/competition/admin/certificates/members', { method: 'POST', body: JSON.stringify({ leaderUserId, name, remove }) });
+}
